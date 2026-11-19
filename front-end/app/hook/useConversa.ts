@@ -5,16 +5,21 @@ import { ApiError, NetworkError, mensagemErro } from "../lib/api";
 import { gerarChaveCliente, mesclarMensagens } from "../lib/mensagens";
 import {
   apagarMensagem,
+  avisarDigitando,
   buscarMensagens,
   editarMensagem,
+  enviarImagemMensagem,
   enviarMensagem,
   marcarConversaComoLida,
+  reagirMensagem,
 } from "../services/mensagem.service";
-import { Mensagem, MensagemNaTela } from "../types/Mensagem";
+import { Mensagem, MensagemNaTela, ParticipanteConversa, ReacaoMensagem, RespostaMensagem } from "../types/Mensagem";
 import { useAtualizacaoPeriodica } from "./useAtualizacaoPeriodica";
 
-/** Intervalo da atualização da conversa aberta (só busca o que mudou). */
-const INTERVALO_CONVERSA_MS = 3_000;
+/** Intervalo da atualização da conversa aberta (só busca o que mudou + presença). */
+const INTERVALO_CONVERSA_MS = 2_000;
+/** Entre um aviso de "digitando" e o próximo (o servidor mantém o aviso por ~6 s). */
+const INTERVALO_DIGITANDO_MS = 2_500;
 
 interface Opcoes {
   /** null = conversa nova (ainda sem mensagens): o primeiro envio cria a conversa. */
@@ -31,6 +36,19 @@ interface Opcoes {
   aoMudar?: () => void;
 }
 
+/** Resumo local da mensagem citada (o servidor devolve o mesmo formato ao confirmar). */
+export function resumoParaResposta(m: MensagemNaTela): RespostaMensagem {
+  const texto = m.excluida ? null : m.conteudo ?? "";
+  return {
+    idMensagem: m.idMensagem,
+    remetenteId: m.remetenteId,
+    conteudo: texto && texto.length > 160 ? `${texto.slice(0, 159).trimEnd()}…` : texto,
+    temImagem: !!(m.urlImagem || m.previaLocal),
+    excluida: m.excluida,
+    minha: m.minha,
+  };
+}
+
 export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEnviar, aoBloquear, aoMudar }: Opcoes) {
   const [mensagens, setMensagens] = useState<MensagemNaTela[]>([]);
   const [carregando, setCarregando] = useState(!!conversaId);
@@ -38,6 +56,12 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
   const [semConexao, setSemConexao] = useState(false);
   const [temMais, setTemMais] = useState(false);
   const [carregandoAnteriores, setCarregandoAnteriores] = useState(false);
+  /** Presença atualizada da outra pessoa (vem junto de cada atualização). */
+  const [presenca, setPresenca] = useState<ParticipanteConversa | null>(null);
+  const [digitando, setDigitando] = useState(false);
+  /** Primeira mensagem recebida não lida quando a conversa abriu (separador "não lidas"). */
+  const [primeiraNaoLidaId, setPrimeiraNaoLidaId] = useState<number | null>(null);
+  const [naoLidasAoAbrir, setNaoLidasAoAbrir] = useState(0);
   const cursorRef = useRef<string>("");
   const conversaRef = useRef(conversaId);
   const callbacks = useRef({ aoLer, aoEnviar, aoBloquear, aoMudar });
@@ -49,6 +73,14 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
   useEffect(() => {
     mensagensRef.current = mensagens;
   }, [mensagens]);
+
+  // Prévias locais de fotos (blob:) são liberadas ao sair da conversa.
+  useEffect(
+    () => () => {
+      for (const m of mensagensRef.current) if (m.previaLocal) URL.revokeObjectURL(m.previaLocal);
+    },
+    []
+  );
 
   /** Marca como lidas as recebidas (só com a aba visível: quem não está vendo não leu). */
   const lerSePreciso = useCallback(async (lista: Mensagem[], id: number) => {
@@ -73,6 +105,11 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
         if (conversaRef.current !== conversaId) return;
         setMensagens(r.mensagens);
         setTemMais(r.temMais);
+        setPresenca(r.participante ?? null);
+        setDigitando(!!r.digitando);
+        const naoLidas = r.mensagens.filter((m) => !m.minha && !m.lida && !m.excluida);
+        setPrimeiraNaoLidaId(naoLidas[0]?.idMensagem ?? null);
+        setNaoLidasAoAbrir(naoLidas.length);
         cursorRef.current = r.cursor;
         lerSePreciso(r.mensagens, conversaId);
       })
@@ -86,7 +123,7 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
     return () => controle.abort();
   }, [conversaId, lerSePreciso]);
 
-  // Atualização automática: só o que mudou desde o último cursor.
+  // Atualização automática: só o que mudou desde o último cursor, mais a presença.
   const atualizar = useCallback(async () => {
     const id = conversaRef.current;
     if (!id || !cursorRef.current) return;
@@ -94,6 +131,8 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
       const r = await buscarMensagens(id, { desde: cursorRef.current });
       if (conversaRef.current !== id) return;
       setSemConexao(false);
+      if (r.participante) setPresenca(r.participante);
+      setDigitando(!!r.digitando);
       if (r.temMais) {
         // Mudou mais do que cabe numa resposta: recarrega o trecho mais recente.
         const completo = await buscarMensagens(id);
@@ -134,12 +173,17 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
 
   /** Envia (ou reenvia, com a mesma chave) uma mensagem. Devolve true se o servidor confirmou. */
   const transmitir = useCallback(
-    async (conteudo: string, chave: string) => {
-      if (!destinatarioId) return false;
-      setMensagens((atuais) => atuais.map((m) => (m.chaveCliente === chave ? { ...m, estadoEnvio: "enviando", erroEnvio: undefined } : m)));
+    async (m: MensagemNaTela) => {
+      const chave = m.chaveCliente;
+      if (!destinatarioId || !chave) return false;
+      setMensagens((atuais) => atuais.map((x) => (x.chaveCliente === chave ? { ...x, estadoEnvio: "enviando", erroEnvio: undefined } : x)));
       try {
-        const confirmada = await enviarMensagem(destinatarioId, conteudo, chave);
-        setMensagens((atuais) => mesclarMensagens(atuais.filter((m) => m.chaveCliente !== chave), [confirmada]));
+        const respostaAId = m.resposta?.idMensagem ?? null;
+        const confirmada = m.arquivoPendente
+          ? await enviarImagemMensagem(destinatarioId, m.arquivoPendente, m.conteudo ?? "", chave, respostaAId)
+          : await enviarMensagem(destinatarioId, m.conteudo ?? "", chave, respostaAId);
+        if (m.previaLocal) URL.revokeObjectURL(m.previaLocal);
+        setMensagens((atuais) => mesclarMensagens(atuais.filter((x) => x.chaveCliente !== chave), [confirmada]));
         callbacks.current.aoEnviar?.(confirmada);
         return true;
       } catch (e) {
@@ -149,7 +193,7 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
           : e instanceof NetworkError
             ? "Sem conexão com o servidor."
             : mensagemErro(e, "Não foi possível enviar.");
-        setMensagens((atuais) => atuais.map((m) => (m.chaveCliente === chave ? { ...m, estadoEnvio: "falhou", erroEnvio: motivo } : m)));
+        setMensagens((atuais) => atuais.map((x) => (x.chaveCliente === chave ? { ...x, estadoEnvio: "falhou", erroEnvio: motivo } : x)));
         if (bloqueado) callbacks.current.aoBloquear?.();
         return false;
       }
@@ -157,41 +201,65 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
     [destinatarioId]
   );
 
+  const otimista = useCallback(
+    (conteudo: string, respostaA: MensagemNaTela | null, extra: Partial<MensagemNaTela> = {}): MensagemNaTela => ({
+      idMensagem: -Date.now() - Math.floor(Math.random() * 1000),
+      conversaId: conversaRef.current ?? 0,
+      remetenteId: idUsuario ?? 0,
+      conteudo,
+      dataEnvio: new Date().toISOString(),
+      lida: false,
+      dataLeitura: null,
+      dataEdicao: null,
+      excluida: false,
+      minha: true,
+      dataEntrega: null,
+      resposta: respostaA ? resumoParaResposta(respostaA) : null,
+      reacoes: [],
+      chaveCliente: gerarChaveCliente(),
+      estadoEnvio: "enviando",
+      ...extra,
+    }),
+    [idUsuario]
+  );
+
   const enviar = useCallback(
-    (texto: string) => {
+    (texto: string, respostaA: MensagemNaTela | null = null) => {
       const conteudo = texto.trim();
       if (!conteudo || !destinatarioId) return Promise.resolve(false);
-      const chave = gerarChaveCliente();
-      const otimista: MensagemNaTela = {
-        idMensagem: -Date.now(),
-        conversaId: conversaRef.current ?? 0,
-        remetenteId: idUsuario ?? 0,
-        conteudo,
-        dataEnvio: new Date().toISOString(),
-        lida: false,
-        dataLeitura: null,
-        dataEdicao: null,
-        excluida: false,
-        minha: true,
-        chaveCliente: chave,
-        estadoEnvio: "enviando",
-      };
-      setMensagens((atuais) => [...atuais, otimista]);
-      return transmitir(conteudo, chave);
+      const nova = otimista(conteudo, respostaA);
+      setMensagens((atuais) => [...atuais, nova]);
+      return transmitir(nova);
     },
-    [destinatarioId, idUsuario, transmitir]
+    [destinatarioId, otimista, transmitir]
+  );
+
+  /** Foto com legenda: aparece na hora (prévia local) e é confirmada pelo servidor. */
+  const enviarImagem = useCallback(
+    (arquivo: File, legenda: string, respostaA: MensagemNaTela | null = null) => {
+      if (!destinatarioId) return Promise.resolve(false);
+      const previa = URL.createObjectURL(arquivo);
+      const nova = otimista(legenda.trim(), respostaA, { arquivoPendente: arquivo, previaLocal: previa });
+      setMensagens((atuais) => [...atuais, nova]);
+      return transmitir(nova);
+    },
+    [destinatarioId, otimista, transmitir]
   );
 
   const reenviar = useCallback(
     (chave: string) => {
       const m = mensagens.find((x) => x.chaveCliente === chave);
-      return m?.conteudo ? transmitir(m.conteudo, chave) : Promise.resolve(false);
+      return m ? transmitir(m) : Promise.resolve(false);
     },
     [mensagens, transmitir]
   );
 
   const descartar = useCallback((chave: string) => {
-    setMensagens((atuais) => atuais.filter((m) => m.chaveCliente !== chave));
+    setMensagens((atuais) => {
+      const alvo = atuais.find((m) => m.chaveCliente === chave);
+      if (alvo?.previaLocal) URL.revokeObjectURL(alvo.previaLocal);
+      return atuais.filter((m) => m.chaveCliente !== chave);
+    });
   }, []);
 
   const editar = useCallback(async (mensagemId: number, texto: string) => {
@@ -203,9 +271,45 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
   const apagar = useCallback(async (mensagemId: number) => {
     await apagarMensagem(mensagemId);
     setMensagens((atuais) =>
-      atuais.map((m) => (m.idMensagem === mensagemId ? { ...m, excluida: true, conteudo: null } : m))
+      atuais.map((m) =>
+        m.idMensagem === mensagemId ? { ...m, excluida: true, conteudo: null, urlImagem: null, reacoes: [], resposta: null } : m
+      )
     );
     callbacks.current.aoMudar?.();
+  }, []);
+
+  /**
+   * Reação otimista: aparece na hora; se o servidor recusar, volta como estava. Mesmo emoji de
+   * novo remove (igual ao servidor).
+   */
+  const reagir = useCallback(
+    async (mensagemId: number, emoji: string) => {
+      const antes = mensagensRef.current.find((m) => m.idMensagem === mensagemId);
+      if (!antes || !idUsuario) return;
+      const minha = (antes.reacoes ?? []).find((r) => r.minha);
+      const outras = (antes.reacoes ?? []).filter((r) => !r.minha);
+      const novas: ReacaoMensagem[] = minha?.emoji === emoji ? outras : [...outras, { emoji, usuarioId: idUsuario, minha: true }];
+      setMensagens((atuais) => atuais.map((m) => (m.idMensagem === mensagemId ? { ...m, reacoes: novas } : m)));
+      try {
+        const confirmada = await reagirMensagem(mensagemId, emoji);
+        setMensagens((atuais) => mesclarMensagens(atuais, [confirmada]));
+      } catch (e) {
+        setMensagens((atuais) => atuais.map((m) => (m.idMensagem === mensagemId ? { ...m, reacoes: antes.reacoes } : m)));
+        throw e;
+      }
+    },
+    [idUsuario]
+  );
+
+  /** Avisa o servidor que a pessoa está digitando (no máximo a cada 2,5 s). */
+  const ultimoAvisoRef = useRef(0);
+  const avisarDigitacao = useCallback(() => {
+    const id = conversaRef.current;
+    if (!id) return;
+    const agora = Date.now();
+    if (agora - ultimoAvisoRef.current < INTERVALO_DIGITANDO_MS) return;
+    ultimoAvisoRef.current = agora;
+    avisarDigitando(id).catch(() => undefined);
   }, []);
 
   return {
@@ -215,11 +319,18 @@ export function useConversa({ conversaId, destinatarioId, idUsuario, aoLer, aoEn
     semConexao,
     temMais,
     carregandoAnteriores,
+    presenca,
+    digitando,
+    primeiraNaoLidaId,
+    naoLidasAoAbrir,
     carregarAnteriores,
     enviar,
+    enviarImagem,
     reenviar,
     descartar,
     editar,
     apagar,
+    reagir,
+    avisarDigitacao,
   };
 }

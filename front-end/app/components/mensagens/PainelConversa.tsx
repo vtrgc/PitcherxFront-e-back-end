@@ -1,21 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, Check, CheckCheck, Loader2, Lock, MoreHorizontal, PenLine, RotateCw, Send, Trash2, WifiOff, X } from "lucide-react";
-import Avatar from "../ui/Avatar";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  ImagePlus,
+  Loader2,
+  Lock,
+  Search,
+  SendHorizontal,
+  UserRound,
+  WifiOff,
+  X,
+} from "lucide-react";
 import Alerta from "../ui/Alerta";
+import Modal from "../ui/Modal";
 import { cls } from "../ui/estilos";
 import { useFeedback } from "../ui/FeedbackProvider";
+import BolhaMensagem from "./BolhaMensagem";
+import CompositorMensagem from "./CompositorMensagem";
+import { AvatarPresenca, Digitando, Tiques } from "./Pecas";
+import "./mensagens.css";
 import { mensagemErro } from "../../lib/api";
-import {
-  TAMANHO_MAXIMO_MENSAGEM,
-  chaveDia,
-  explicacaoSituacao,
-  horaMensagem,
-  podeEditar,
-  rotuloDia,
-} from "../../lib/mensagens";
+import { parseDataFlexivel } from "../../lib/date";
+import { liberarFoto, prepararFoto } from "../../lib/imagemPerfil";
+import { chaveDia, explicacaoSituacao, podeEditar, primeiroNome, rotuloDia, statusEntrega, textoPresenca } from "../../lib/mensagens";
 import { useConversa } from "../../hook/useConversa";
 import { Mensagem, MensagemNaTela, ParticipanteConversa, SituacaoConversa } from "../../types/Mensagem";
 
@@ -36,7 +48,7 @@ interface Props {
 }
 
 /** Distância do fim (px) abaixo da qual a conversa acompanha as mensagens novas. */
-const LIMIAR_FIM = 96;
+const LIMIAR_FIM = 120;
 
 export default function PainelConversa({
   conversaId,
@@ -52,6 +64,7 @@ export default function PainelConversa({
   onBloqueada,
   onMudou,
 }: Props) {
+  const { notificar } = useFeedback();
   const conversa = useConversa({
     conversaId,
     destinatarioId: participante.idUsuario,
@@ -62,28 +75,82 @@ export default function PainelConversa({
     aoMudar: onMudou,
   });
   const { mensagens } = conversa;
+  const pessoa = conversa.presenca ?? participante;
+  const nome = participante.nomeUsuario;
+
+  const [respostaA, setRespostaA] = useState<MensagemNaTela | null>(null);
+  const [editando, setEditando] = useState<MensagemNaTela | null>(null);
+  const [foto, setFoto] = useState<{ arquivo: File; url: string } | null>(null);
+  const [imagemAberta, setImagemAberta] = useState<string | null>(null);
+  const [info, setInfo] = useState<MensagemNaTela | null>(null);
+  const [arrastandoArquivo, setArrastandoArquivo] = useState(false);
 
   // ---- rolagem: acompanha o fim, a não ser que a pessoa tenha subido para ler o histórico
   const rolagemRef = useRef<HTMLDivElement>(null);
+  const divisorRef = useRef<HTMLDivElement>(null);
   const noFimRef = useRef(true);
   const alturaAntesRef = useRef<number | null>(null);
   const ultimaRef = useRef<string>("");
-  const [novasAbaixo, setNovasAbaixo] = useState(false);
+  const [noFim, setNoFim] = useState(true);
+  const [longeDoFim, setLongeDoFim] = useState(false);
+  /** Maior id visto com a conversa no fim: as recebidas depois dele contam como "novas abaixo". */
+  const [vistoAte, setVistoAte] = useState(0);
+  const elementos = useRef(new Map<number, HTMLDivElement>());
+  const [destaqueId, setDestaqueId] = useState<number | null>(null);
+  const irParaPendente = useRef<number | null>(null);
 
+  const novasAbaixo = useMemo(
+    () => (noFim ? 0 : mensagens.filter((m) => !m.minha && m.idMensagem > vistoAte).length),
+    [noFim, mensagens, vistoAte]
+  );
+
+  /** Só rola: o evento de rolagem atualiza o resto (noFim, contador, botão). */
   const irParaOFim = useCallback((suave = false) => {
     const el = rolagemRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: suave ? "smooth" : "auto" });
     noFimRef.current = true;
-    setNovasAbaixo(false);
   }, []);
 
   function aoRolar() {
     const el = rolagemRef.current;
     if (!el) return;
-    noFimRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < LIMIAR_FIM;
-    if (noFimRef.current) setNovasAbaixo(false);
+    const distancia = el.scrollHeight - el.scrollTop - el.clientHeight;
+    noFimRef.current = distancia < LIMIAR_FIM;
+    setNoFim(noFimRef.current);
+    setLongeDoFim(distancia > 320);
+    if (noFimRef.current) {
+      const maior = mensagens.reduce((max, m) => Math.max(max, m.idMensagem), 0);
+      setVistoAte((atual) => Math.max(atual, maior));
+    }
   }
+
+  /** Rola até uma mensagem e pisca o balão (resposta citada, busca). */
+  const destacar = useCallback((id: number) => {
+    const alvo = elementos.current.get(id);
+    if (!alvo) return false;
+    alvo.scrollIntoView({ block: "center", behavior: "smooth" });
+    setDestaqueId(null);
+    window.requestAnimationFrame(() => setDestaqueId(id));
+    window.setTimeout(() => setDestaqueId((atual) => (atual === id ? null : atual)), 1900);
+    return true;
+  }, []);
+
+  const { carregarAnteriores, temMais } = conversa;
+  const irPara = useCallback(
+    (id: number) => {
+      if (destacar(id)) return;
+      if (!temMais) {
+        notificar("Essa mensagem não está mais disponível.", "info");
+        return;
+      }
+      // Ainda não carregada: busca as anteriores até encontrá-la.
+      irParaPendente.current = id;
+      alturaAntesRef.current = rolagemRef.current?.scrollHeight ?? null;
+      carregarAnteriores();
+    },
+    [destacar, temMais, carregarAnteriores, notificar]
+  );
 
   useLayoutEffect(() => {
     const el = rolagemRef.current;
@@ -92,6 +159,14 @@ export default function PainelConversa({
     if (alturaAntesRef.current !== null) {
       el.scrollTop += el.scrollHeight - alturaAntesRef.current;
       alturaAntesRef.current = null;
+      const pendente = irParaPendente.current;
+      if (pendente !== null) {
+        if (destacar(pendente)) irParaPendente.current = null;
+        else if (conversa.temMais) {
+          alturaAntesRef.current = el.scrollHeight;
+          carregarAnteriores();
+        } else irParaPendente.current = null;
+      }
       return;
     }
     const ultima = mensagens[mensagens.length - 1];
@@ -99,446 +174,519 @@ export default function PainelConversa({
     if (chave === ultimaRef.current) return;
     const primeiraVez = ultimaRef.current === "";
     ultimaRef.current = chave;
-    if (primeiraVez || noFimRef.current || ultima.minha) {
+    if (primeiraVez && divisorRef.current) {
+      // Abriu com mensagens não lidas: começa no separador, como nos apps de conversa.
+      el.scrollTop = Math.max(0, divisorRef.current.offsetTop - 80);
+      noFimRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < LIMIAR_FIM;
+    } else if (primeiraVez || noFimRef.current || ultima.minha) {
       el.scrollTop = el.scrollHeight;
       noFimRef.current = true;
-    } else {
-      setNovasAbaixo(true);
     }
+    // Recebida com a pessoa lendo mais acima: o contador do botão "ir para o fim" é derivado.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mensagens]);
 
-  async function carregarAnteriores() {
+  // "digitando…" no fim da conversa: acompanha se a pessoa já estava no fim.
+  useEffect(() => {
+    if (conversa.digitando && noFimRef.current) irParaOFim(true);
+  }, [conversa.digitando, irParaOFim]);
+
+  // O conteúdo cresce depois de renderizar (foto terminando de carregar, reação, "digitando…"):
+  // quem estava no fim continua no fim.
+  const conteudoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const conteudo = conteudoRef.current;
+    const el = rolagemRef.current;
+    if (!conteudo || !el || typeof ResizeObserver === "undefined") return;
+    const observador = new ResizeObserver(() => {
+      if (noFimRef.current) el.scrollTop = el.scrollHeight;
+    });
+    observador.observe(conteudo);
+    return () => observador.disconnect();
+  }, [conversa.carregando, conversa.erro]);
+
+  async function voltarAoTopo() {
     alturaAntesRef.current = rolagemRef.current?.scrollHeight ?? null;
-    await conversa.carregarAnteriores();
+    await carregarAnteriores();
   }
 
-  const ultimaMinhaConfirmada = [...mensagens].reverse().find((m) => m.minha && !m.estadoEnvio && !m.excluida);
+  // ---- busca dentro da conversa (nas mensagens carregadas)
+  const [buscaAberta, setBuscaAberta] = useState(false);
+  const [termo, setTermo] = useState("");
+  const [indiceBusca, setIndiceBusca] = useState(0);
+  const resultados = useMemo(() => buscarNasMensagens(mensagens, termo), [termo, mensagens]);
+  function mudarTermo(valor: string) {
+    setTermo(valor);
+    // Começa pela ocorrência mais recente, como nos apps de conversa.
+    const achados = buscarNasMensagens(mensagens, valor);
+    setIndiceBusca(Math.max(0, achados.length - 1));
+    if (achados.length) destacar(achados[achados.length - 1]);
+  }
+  function navegarBusca(direcao: -1 | 1) {
+    if (!resultados.length) return;
+    const proximo = (indiceBusca + direcao + resultados.length) % resultados.length;
+    setIndiceBusca(proximo);
+    destacar(resultados[proximo]);
+  }
+
+  // ---- fotos
+  const escolherFoto = useCallback(
+    async (arquivo: File) => {
+      const r = await prepararFoto(arquivo);
+      if (!r.ok) {
+        notificar(r.erro);
+        return;
+      }
+      if (r.foto?.tipo === "nova") setFoto({ arquivo: r.foto.arquivo, url: r.foto.previewUrl });
+    },
+    [notificar]
+  );
+  function fecharFoto() {
+    if (foto) liberarFoto({ tipo: "nova", arquivo: foto.arquivo, previewUrl: foto.url });
+    setFoto(null);
+  }
+  function enviarFoto(legenda: string) {
+    if (!foto) return;
+    conversa.enviarImagem(foto.arquivo, legenda, respostaA);
+    setRespostaA(null);
+    fecharFoto();
+    irParaOFim();
+  }
+
+  // ---- ações das mensagens (estáveis para o memo dos balões)
+  const responder = useCallback((m: MensagemNaTela) => {
+    setEditando(null);
+    setRespostaA(m);
+  }, []);
+  const editar = useCallback((m: MensagemNaTela) => {
+    setRespostaA(null);
+    setEditando(m);
+  }, []);
+  const { reagir, apagar, reenviar, descartar } = conversa;
+  const verImagem = useCallback((url: string) => setImagemAberta(url), []);
+  const verInfo = useCallback((m: MensagemNaTela) => setInfo(m), []);
+
+  async function salvarEdicao(texto: string) {
+    if (!editando) return false;
+    try {
+      await conversa.editar(editando.idMensagem, texto);
+      return true;
+    } catch (e) {
+      notificar(mensagemErro(e, "Não foi possível editar a mensagem."));
+      return false;
+    }
+  }
+
+  function editarUltima() {
+    const ultima = [...mensagens].reverse().find((m) => m.minha && !m.estadoEnvio && !m.excluida && m.conteudo && podeEditar(m));
+    if (ultima) editar(ultima);
+  }
+
+  const presencaTexto = conversa.digitando ? null : podeEnviar ? textoPresenca(pessoa) : "Somente leitura";
 
   return (
-    <section className="flex h-full min-h-0 flex-col" aria-label={`Conversa com ${participante.nomeUsuario}`}>
+    <section
+      className="relative flex h-full min-h-0 flex-col"
+      aria-label={`Conversa com ${nome}`}
+      onDragOver={(e) => {
+        if (!podeEnviar || !e.dataTransfer.types.includes("Files")) return;
+        e.preventDefault();
+        setArrastandoArquivo(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node)) setArrastandoArquivo(false);
+      }}
+      onDrop={(e) => {
+        if (!podeEnviar) return;
+        e.preventDefault();
+        setArrastandoArquivo(false);
+        const arquivo = [...e.dataTransfer.files].find((f) => f.type.startsWith("image/"));
+        if (arquivo) escolherFoto(arquivo);
+        else if (e.dataTransfer.files.length) notificar("Só é possível enviar fotos (JPG, PNG ou WEBP).");
+      }}
+    >
       {/* Cabeçalho */}
-      <header className="flex items-center gap-3 border-b border-ink-100 px-3 py-3 sm:px-5">
+      <header className="z-10 flex items-center gap-2 border-b border-ink-100 bg-white px-2 py-2 sm:px-4">
         <button type="button" onClick={onVoltar} className={`${cls.btnIcone} md:hidden`} aria-label="Voltar para as conversas">
-          <ArrowLeft size={18} aria-hidden="true" />
+          <ArrowLeft size={19} aria-hidden="true" />
         </button>
-        <Link href={`/perfil/${participante.idUsuario}`} className="flex min-w-0 items-center gap-3 rounded-lg hover:opacity-90">
-          <Avatar url={participante.urlImagemUsuario} nome={participante.nomeUsuario} tamanho={40} />
+        <Link href={`/perfil/${participante.idUsuario}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-0.5 hover:opacity-90">
+          <AvatarPresenca url={participante.urlImagemUsuario} nome={nome} tamanho={42} online={!!pessoa.online && podeEnviar} />
           <div className="min-w-0">
-            <p className="truncate text-[15px] font-bold text-ink-900">{participante.nomeUsuario}</p>
-            <p className={`text-[12px] ${podeEnviar ? "text-[#05603A]" : "text-ink-500"}`}>
-              {podeEnviar ? "Conexão aceita" : "Sem conexão aceita · somente leitura"}
+            <p className="truncate text-[15.5px] font-bold leading-tight text-ink-900">{nome}</p>
+            <p className={`truncate text-[12.5px] leading-tight ${pessoa.online && podeEnviar ? "font-medium text-[#15803D]" : "text-ink-500"}`} aria-live="polite">
+              {conversa.digitando ? <Digitando /> : presencaTexto || " "}
             </p>
           </div>
         </Link>
+        <button
+          type="button"
+          onClick={() => {
+            setBuscaAberta((v) => !v);
+            setTermo("");
+          }}
+          className={cls.btnIcone}
+          aria-label="Buscar nesta conversa"
+          aria-expanded={buscaAberta}
+          title="Buscar nesta conversa"
+        >
+          <Search size={18} aria-hidden="true" />
+        </button>
+        <Link href={`/perfil/${participante.idUsuario}`} className={`${cls.btnIcone} hidden sm:inline-flex`} aria-label={`Ver perfil de ${nome}`} title="Ver perfil">
+          <UserRound size={18} aria-hidden="true" />
+        </Link>
       </header>
 
+      {buscaAberta && (
+        <div className="z-10 flex items-center gap-2 border-b border-ink-100 bg-white px-3 py-2">
+          <label className="relative flex-1">
+            <span className="sr-only">Buscar mensagem</span>
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" aria-hidden="true" />
+            <input
+              type="search"
+              value={termo}
+              onChange={(e) => mudarTermo(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  navegarBusca(e.shiftKey ? 1 : -1);
+                } else if (e.key === "Escape") setBuscaAberta(false);
+              }}
+              placeholder="Buscar nas mensagens carregadas"
+              className="w-full rounded-full bg-ink-50 py-1.5 pl-8 pr-3 text-[13.5px] outline-none focus:bg-white focus:ring-2 focus:ring-brand-200"
+              autoFocus
+            />
+          </label>
+          <span className="w-14 shrink-0 text-center text-[12px] tabular-nums text-ink-500" aria-live="polite">
+            {termo.trim().length >= 2 ? (resultados.length ? `${indiceBusca + 1} de ${resultados.length}` : "0") : ""}
+          </span>
+          <button type="button" onClick={() => navegarBusca(-1)} disabled={!resultados.length} className={`${cls.btnIcone} !h-8 !w-8`} aria-label="Resultado anterior">
+            <ChevronUp size={17} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => navegarBusca(1)} disabled={!resultados.length} className={`${cls.btnIcone} !h-8 !w-8`} aria-label="Próximo resultado">
+            <ChevronDown size={17} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => setBuscaAberta(false)} className={`${cls.btnIcone} !h-8 !w-8`} aria-label="Fechar busca">
+            <X size={17} aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {conversa.semConexao && (
-        <p className="flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-5 py-2 text-[12.5px] text-amber-800" role="status">
+        <p className="z-10 flex items-center gap-2 border-b border-amber-100 bg-amber-50 px-5 py-2 text-[12.5px] text-amber-800" role="status">
           <WifiOff size={14} aria-hidden="true" /> Sem conexão com o servidor. As mensagens novas aparecem assim que a conexão voltar.
         </p>
       )}
 
       {/* Histórico */}
-      <div className="relative min-h-0 flex-1">
-        <div ref={rolagemRef} onScroll={aoRolar} className="h-full overflow-y-auto px-3 py-4 sm:px-5">
+      <div className="mx-fundo relative min-h-0 flex-1">
+        <div ref={rolagemRef} onScroll={aoRolar} className="mx-rolagem h-full overflow-y-auto px-3 pb-3 pt-2 sm:px-[6%]">
           {conversa.carregando ? (
-            <div className="space-y-3" aria-label="Carregando mensagens">
-              {[44, 60, 36, 52].map((w, i) => (
+            <div className="space-y-3 pt-4" aria-label="Carregando mensagens">
+              {[44, 60, 36, 52, 30].map((w, i) => (
                 <div key={i} className={`flex ${i % 2 ? "justify-end" : "justify-start"}`}>
-                  <div className={`${cls.skeleton} h-10 rounded-2xl`} style={{ width: `${w}%` }} />
+                  <div className={`${cls.skeleton} h-10 rounded-xl`} style={{ width: `${w}%` }} />
                 </div>
               ))}
             </div>
           ) : conversa.erro ? (
-            <Alerta onTentarNovamente={onRecarregar}>{conversa.erro}</Alerta>
-          ) : mensagens.length === 0 ? (
-            <div className="flex h-full flex-col items-center justify-center px-6 text-center">
-              <Avatar url={participante.urlImagemUsuario} nome={participante.nomeUsuario} tamanho={72} />
-              <p className="mt-3 font-display text-[15px] font-bold text-ink-900">{participante.nomeUsuario}</p>
-              <p className="mt-1 max-w-sm text-[13px] leading-5 text-ink-500">
-                {podeEnviar ? "Envie a primeira mensagem para começar a conversa." : "Ainda não há mensagens nesta conversa."}
-              </p>
+            <div className="pt-4">
+              <Alerta onTentarNovamente={onRecarregar}>{conversa.erro}</Alerta>
             </div>
           ) : (
-            <div role="log" aria-live="polite" aria-relevant="additions" className="space-y-1">
-              {conversa.temMais && (
-                <div className="flex justify-center pb-3">
-                  <button type="button" onClick={carregarAnteriores} disabled={conversa.carregandoAnteriores} className={`${cls.btnContorno} !py-1.5 !text-[12.5px]`}>
+            <div ref={conteudoRef} role="log" aria-live="polite" aria-relevant="additions">
+              {temMais ? (
+                <div className="flex justify-center py-3">
+                  <button
+                    type="button"
+                    onClick={voltarAoTopo}
+                    disabled={conversa.carregandoAnteriores}
+                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-ink-700 shadow-sm hover:bg-ink-25"
+                  >
                     {conversa.carregandoAnteriores && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
                     Carregar mensagens anteriores
                   </button>
                 </div>
+              ) : (
+                <div className="flex justify-center pb-2 pt-3">
+                  <p className="flex max-w-md items-start gap-1.5 rounded-lg bg-[#FFF6D9] px-3 py-1.5 text-center text-[12px] leading-snug text-[#6B5A1E] shadow-sm">
+                    <Lock size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
+                    Somente você e {primeiroNome(nome)} podem ver esta conversa. Nem a administração tem acesso.
+                  </p>
+                </div>
               )}
+
+              {mensagens.length === 0 && (
+                <div className="flex flex-col items-center px-6 py-10 text-center">
+                  <AvatarPresenca url={participante.urlImagemUsuario} nome={nome} tamanho={80} online={!!pessoa.online && podeEnviar} />
+                  <p className="mt-3 font-display text-[16px] font-bold text-ink-900">{nome}</p>
+                  <p className="mt-1 max-w-sm text-[13px] leading-5 text-ink-500">
+                    {podeEnviar ? "Diga oi! 👋 Envie a primeira mensagem para começar a conversa." : "Ainda não há mensagens nesta conversa."}
+                  </p>
+                </div>
+              )}
+
               {mensagens.map((m, i) => {
                 const anterior = mensagens[i - 1];
+                const proxima = mensagens[i + 1];
                 const novoDia = !anterior || chaveDia(anterior.dataEnvio) !== chaveDia(m.dataEnvio);
-                const inicioGrupo = novoDia || !anterior || anterior.minha !== m.minha;
+                const naoLidasAqui = m.idMensagem === conversa.primeiraNaoLidaId && !m.minha;
+                const inicioGrupo = novoDia || naoLidasAqui || !anterior || anterior.minha !== m.minha;
                 return (
                   <Fragment key={m.chaveCliente ?? m.idMensagem}>
                     {novoDia && (
-                      <div className="flex items-center gap-3 py-3" role="separator">
-                        <span className="h-px flex-1 bg-ink-100" />
-                        <span className="text-[11.5px] font-semibold uppercase tracking-wide text-ink-400">{rotuloDia(m.dataEnvio)}</span>
-                        <span className="h-px flex-1 bg-ink-100" />
+                      <div className="sticky top-1 z-[6] flex justify-center py-2" role="separator">
+                        <span className="rounded-lg bg-white/95 px-3 py-1 text-[12px] font-semibold text-ink-600 shadow-sm">{rotuloDia(m.dataEnvio)}</span>
                       </div>
                     )}
-                    <BolhaMensagem
-                      mensagem={m}
-                      participante={participante}
-                      mostrarAvatar={inicioGrupo && !m.minha}
-                      afastar={inicioGrupo && !novoDia}
-                      podeEnviar={podeEnviar}
-                      status={m === ultimaMinhaConfirmada ? (m.lida ? "vista" : "enviada") : null}
-                      onEditar={conversa.editar}
-                      onApagar={conversa.apagar}
-                      onReenviar={conversa.reenviar}
-                      onDescartar={conversa.descartar}
-                    />
+                    {naoLidasAqui && (
+                      <div ref={divisorRef} className="my-2 flex justify-center bg-white/60 py-1" role="separator">
+                        <span className="rounded-full bg-white px-3 py-0.5 text-[12px] font-bold text-brand-700 shadow-sm">
+                          {conversa.naoLidasAoAbrir > 1 ? `${conversa.naoLidasAoAbrir} mensagens não lidas` : "1 mensagem não lida"}
+                        </span>
+                      </div>
+                    )}
+                    <div
+                      ref={(el) => {
+                        if (el) elementos.current.set(m.idMensagem, el);
+                        else elementos.current.delete(m.idMensagem);
+                      }}
+                      className={destaqueId === m.idMensagem ? "mx-destaque" : undefined}
+                    >
+                      <BolhaMensagem
+                        mensagem={m}
+                        participante={participante}
+                        inicioGrupo={inicioGrupo}
+                        podeInteragir={podeEnviar}
+                        termoBusca={buscaAberta ? termo : undefined}
+                        menuParaCima={!proxima || i >= mensagens.length - 3}
+                        onResponder={responder}
+                        onReagir={reagir}
+                        onEditar={editar}
+                        onApagar={apagar}
+                        onReenviar={reenviar}
+                        onDescartar={descartar}
+                        onVerImagem={verImagem}
+                        onInfo={verInfo}
+                        onIrPara={irPara}
+                      />
+                    </div>
                   </Fragment>
                 );
               })}
+
+              {conversa.digitando && podeEnviar && (
+                <div className="mt-2.5 flex justify-start" aria-hidden="true">
+                  <div className="mx-balao mx-balao--rabo-esq mx-entrada rounded-[10px] bg-white px-3.5 py-3 text-ink-400">
+                    <span className="mx-pontos">
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
-        {novasAbaixo && (
+
+        {(longeDoFim || novasAbaixo > 0) && !conversa.carregando && (
           <button
             type="button"
             onClick={() => irParaOFim(true)}
-            className="absolute bottom-3 left-1/2 inline-flex -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-600 px-3.5 py-1.5 text-[12.5px] font-semibold text-white shadow-lg"
+            className="mx-surgir absolute bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink-600 shadow-popover transition-colors hover:text-brand-700"
+            aria-label={novasAbaixo ? `${novasAbaixo} mensagens novas — ir para o fim` : "Ir para o fim da conversa"}
           >
-            <ArrowDown size={14} aria-hidden="true" /> Nova mensagem
+            <ChevronDown size={22} aria-hidden="true" />
+            {novasAbaixo > 0 && (
+              <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">
+                {novasAbaixo}
+              </span>
+            )}
           </button>
+        )}
+
+        {arrastandoArquivo && (
+          <div className="pointer-events-none absolute inset-3 z-20 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-brand-400 bg-white/85 text-brand-700 backdrop-blur-sm">
+            <ImagePlus size={34} aria-hidden="true" />
+            <p className="mt-2 font-semibold">Solte a foto para enviar a {primeiroNome(nome)}</p>
+          </div>
         )}
       </div>
 
       {/* Envio ou aviso de bloqueio */}
       {podeEnviar ? (
-        <CampoMensagem
-          nome={participante.nomeUsuario}
+        <CompositorMensagem
+          nome={nome}
+          chaveRascunho={`pitcherx:rascunho:${idUsuario}:${participante.idUsuario}`}
+          respostaA={respostaA}
+          nomeAutorResposta={primeiroNome(nome)}
+          editando={editando}
           onEnviar={(texto) => {
-            const envio = conversa.enviar(texto);
+            conversa.enviar(texto, respostaA);
+            setRespostaA(null);
             irParaOFim();
-            return envio;
           }}
+          onSalvarEdicao={salvarEdicao}
+          onCancelarResposta={() => setRespostaA(null)}
+          onCancelarEdicao={() => setEditando(null)}
+          onEscolherFoto={escolherFoto}
+          onDigitando={conversa.avisarDigitacao}
+          onEditarUltima={editarUltima}
         />
       ) : (
         <div className="flex items-start gap-3 border-t border-ink-100 bg-ink-25 px-5 py-4" role="note">
           <Lock size={18} className="mt-0.5 shrink-0 text-ink-500" aria-hidden="true" />
           <div className="text-[13px] leading-5 text-ink-700">
-            <p>{explicacaoSituacao(situacao, participante.nomeUsuario, motivo)}</p>
+            <p>{explicacaoSituacao(situacao, nome, motivo)}</p>
             <Link href={`/perfil/${participante.idUsuario}`} className="mt-1 inline-block font-semibold text-brand-700 hover:underline">
-              Ver perfil de {participante.nomeUsuario}
+              Ver perfil de {nome}
             </Link>
           </div>
         </div>
       )}
+
+      {foto && <PreviaFoto url={foto.url} nome={primeiroNome(nome)} onCancelar={fecharFoto} onEnviar={enviarFoto} />}
+      {imagemAberta && <VisualizadorImagem url={imagemAberta} onFechar={() => setImagemAberta(null)} />}
+      <Modal aberto={!!info} onFechar={() => setInfo(null)} titulo="Dados da mensagem" largura="max-w-sm">
+        {info && <DadosMensagem mensagem={info} />}
+      </Modal>
     </section>
   );
 }
 
 // ---------------------------------------------------------------------------------------------
 
-function BolhaMensagem({
-  mensagem: m,
-  participante,
-  mostrarAvatar,
-  afastar,
-  podeEnviar,
-  status,
-  onEditar,
-  onApagar,
-  onReenviar,
-  onDescartar,
-}: {
-  mensagem: MensagemNaTela;
-  participante: ParticipanteConversa;
-  mostrarAvatar: boolean;
-  afastar: boolean;
-  podeEnviar: boolean;
-  status: "vista" | "enviada" | null;
-  onEditar: (id: number, texto: string) => Promise<void>;
-  onApagar: (id: number) => Promise<void>;
-  onReenviar: (chave: string) => Promise<boolean>;
-  onDescartar: (chave: string) => void;
-}) {
-  const { notificar, confirmar } = useFeedback();
-  const [editando, setEditando] = useState(false);
-  const [texto, setTexto] = useState("");
-  const [salvando, setSalvando] = useState(false);
-  const minha = m.minha;
-  const confirmada = !m.estadoEnvio;
-  const editavel = confirmada && podeEnviar && podeEditar(m);
-  const apagavel = confirmada && minha && !m.excluida;
-
-  async function salvarEdicao() {
-    const novo = texto.trim();
-    if (!novo || salvando) return;
-    setSalvando(true);
-    try {
-      await onEditar(m.idMensagem, novo);
-      setEditando(false);
-    } catch (e) {
-      notificar(mensagemErro(e, "Não foi possível editar a mensagem."));
-    } finally {
-      setSalvando(false);
-    }
-  }
-
-  async function apagar() {
-    const ok = await confirmar("Apagar esta mensagem? Ela some para você e para a outra pessoa.", {
-      titulo: "Apagar mensagem",
-      confirmarLabel: "Apagar",
-      perigo: true,
-    });
-    if (!ok) return;
-    try {
-      await onApagar(m.idMensagem);
-    } catch (e) {
-      notificar(mensagemErro(e, "Não foi possível apagar a mensagem."));
-    }
-  }
-
-  return (
-    <div className={`group flex items-end gap-2 ${minha ? "justify-end" : "justify-start"} ${afastar ? "pt-2.5" : ""}`}>
-      {!minha && (
-        <div className="w-8 shrink-0">
-          {mostrarAvatar && <Avatar url={participante.urlImagemUsuario} nome={participante.nomeUsuario} tamanho={32} />}
-        </div>
-      )}
-
-      {minha && (editavel || apagavel) && !editando && (
-        <AcoesMensagem
-          podeEditar={editavel}
-          podeApagar={apagavel}
-          onEditar={() => {
-            setTexto(m.conteudo ?? "");
-            setEditando(true);
-          }}
-          onApagar={apagar}
-        />
-      )}
-
-      <div className={`flex max-w-[82%] flex-col sm:max-w-[70%] ${minha ? "items-end" : "items-start"}`}>
-        {editando ? (
-          <div className="w-[min(32rem,75vw)] rounded-2xl border border-brand-200 bg-white p-2">
-            <label className="sr-only" htmlFor={`editar-${m.idMensagem}`}>
-              Editar mensagem
-            </label>
-            <textarea
-              id={`editar-${m.idMensagem}`}
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              maxLength={TAMANHO_MAXIMO_MENSAGEM}
-              rows={3}
-              autoFocus
-              onKeyDown={(e) => {
-                if (e.key === "Escape") setEditando(false);
-                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                  e.preventDefault();
-                  salvarEdicao();
-                }
-              }}
-              className="w-full resize-none rounded-xl bg-ink-25 px-3 py-2 text-[14px] text-ink-900 outline-none focus:bg-white"
-            />
-            <div className="mt-1.5 flex justify-end gap-2">
-              <button type="button" onClick={() => setEditando(false)} className={`${cls.btnContorno} !px-3 !py-1.5 !text-[12.5px]`}>
-                <X size={14} aria-hidden="true" /> Cancelar
-              </button>
-              <button type="button" onClick={salvarEdicao} disabled={salvando || !texto.trim()} className={`${cls.btnPrimario} !px-3 !py-1.5 !text-[12.5px]`}>
-                {salvando ? <Loader2 size={14} className="animate-spin" aria-hidden="true" /> : <Check size={14} aria-hidden="true" />} Salvar
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            className={`whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[14px] leading-[1.45] ${
-              m.excluida
-                ? "border border-dashed border-ink-200 bg-white italic text-ink-400"
-                : minha
-                  ? `bg-brand-600 text-white ${m.estadoEnvio === "falhou" ? "opacity-70" : ""}`
-                  : "bg-ink-50 text-ink-900"
-            } ${minha ? "rounded-br-md" : "rounded-bl-md"}`}
-          >
-            {m.excluida ? "Mensagem apagada" : m.conteudo}
-          </div>
-        )}
-
-        <div className={`mt-0.5 flex items-center gap-1.5 px-1 text-[11px] ${minha ? "flex-row-reverse" : ""} text-ink-400`}>
-          <time dateTime={m.dataEnvio}>{horaMensagem(m.dataEnvio)}</time>
-          {m.dataEdicao && !m.excluida && <span>· editada</span>}
-          {m.estadoEnvio === "enviando" && (
-            <span className="inline-flex items-center gap-1">
-              <Loader2 size={11} className="animate-spin" aria-hidden="true" /> Enviando…
-            </span>
-          )}
-          {status === "vista" && (
-            <span className="inline-flex items-center gap-1 text-brand-600">
-              <CheckCheck size={13} aria-hidden="true" /> Vista
-            </span>
-          )}
-          {status === "enviada" && (
-            <span className="inline-flex items-center gap-1">
-              <Check size={13} aria-hidden="true" /> Enviada
-            </span>
-          )}
-        </div>
-
-        {m.estadoEnvio === "falhou" && m.chaveCliente && (
-          <div className="mt-1 flex flex-wrap items-center justify-end gap-2 text-[12px]" role="alert">
-            <span className="text-red-600">Não enviada: {m.erroEnvio}</span>
-            <button type="button" onClick={() => onReenviar(m.chaveCliente!)} className="inline-flex items-center gap-1 font-semibold text-brand-700 hover:underline">
-              <RotateCw size={12} aria-hidden="true" /> Tentar de novo
-            </button>
-            <button type="button" onClick={() => onDescartar(m.chaveCliente!)} className="font-semibold text-ink-500 hover:underline">
-              Descartar
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
-  );
+/** Ids das mensagens carregadas que contêm o termo (a partir de 2 letras). */
+function buscarNasMensagens(mensagens: MensagemNaTela[], termo: string): number[] {
+  const t = termo.trim().toLocaleLowerCase("pt-BR");
+  if (t.length < 2) return [];
+  return mensagens.filter((m) => !m.excluida && (m.conteudo ?? "").toLocaleLowerCase("pt-BR").includes(t)).map((m) => m.idMensagem);
 }
 
-function AcoesMensagem({
-  podeEditar: editar,
-  podeApagar,
-  onEditar,
-  onApagar,
-}: {
-  podeEditar: boolean;
-  podeApagar: boolean;
-  onEditar: () => void;
-  onApagar: () => void;
-}) {
-  const [aberto, setAberto] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
+/** Prévia da foto antes de enviar, com legenda (ocupa o painel da conversa). */
+function PreviaFoto({ url, nome, onCancelar, onEnviar }: { url: string; nome: string; onCancelar: () => void; onEnviar: (legenda: string) => void }) {
+  const [legenda, setLegenda] = useState("");
   useEffect(() => {
-    if (!aberto) return;
-    function fechar(e: MouseEvent | KeyboardEvent) {
-      if (e instanceof KeyboardEvent) {
-        if (e.key === "Escape") setAberto(false);
-        return;
-      }
-      if (ref.current && !ref.current.contains(e.target as Node)) setAberto(false);
+    function tecla(e: KeyboardEvent) {
+      if (e.key === "Escape") onCancelar();
     }
-    document.addEventListener("mousedown", fechar);
-    document.addEventListener("keydown", fechar);
-    return () => {
-      document.removeEventListener("mousedown", fechar);
-      document.removeEventListener("keydown", fechar);
-    };
-  }, [aberto]);
-
+    document.addEventListener("keydown", tecla);
+    return () => document.removeEventListener("keydown", tecla);
+  }, [onCancelar]);
   return (
-    <div ref={ref} className="relative self-center">
-      <button
-        type="button"
-        onClick={() => setAberto((v) => !v)}
-        aria-haspopup="menu"
-        aria-expanded={aberto}
-        aria-label="Opções da mensagem"
-        className="flex h-7 w-7 items-center justify-center rounded-full text-ink-400 opacity-100 transition-opacity hover:bg-ink-50 hover:text-ink-700 focus-visible:opacity-100 md:opacity-0 md:group-hover:opacity-100"
+    <div className="mx-surgir absolute inset-0 z-30 flex flex-col bg-[#EFEAF8]" role="dialog" aria-label="Enviar foto">
+      <div className="flex items-center gap-2 px-3 py-3">
+        <button type="button" onClick={onCancelar} className={cls.btnIcone} aria-label="Cancelar envio da foto">
+          <X size={20} aria-hidden="true" />
+        </button>
+        <p className="font-semibold text-ink-800">Enviar foto para {nome}</p>
+      </div>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-4">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="Prévia da foto" className="max-h-full max-w-full rounded-xl object-contain shadow-lg" />
+      </div>
+      <form
+        className="flex items-center gap-2 px-3 pb-4 sm:px-8"
+        onSubmit={(e) => {
+          e.preventDefault();
+          onEnviar(legenda);
+        }}
       >
-        <MoreHorizontal size={16} aria-hidden="true" />
-      </button>
-      {aberto && (
-        <div role="menu" className="absolute bottom-full right-0 z-20 mb-1 min-w-[9rem] overflow-hidden rounded-xl border border-ink-100 bg-white py-1 shadow-popover">
-          {editar && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setAberto(false);
-                onEditar();
-              }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] font-medium text-ink-700 hover:bg-ink-50"
-            >
-              <PenLine size={14} aria-hidden="true" /> Editar
-            </button>
-          )}
-          {podeApagar && (
-            <button
-              type="button"
-              role="menuitem"
-              onClick={() => {
-                setAberto(false);
-                onApagar();
-              }}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left text-[13px] font-medium text-red-600 hover:bg-red-50"
-            >
-              <Trash2 size={14} aria-hidden="true" /> Apagar
-            </button>
-          )}
-        </div>
-      )}
+        <label className="sr-only" htmlFor="legenda-foto">
+          Legenda
+        </label>
+        <input
+          id="legenda-foto"
+          value={legenda}
+          onChange={(e) => setLegenda(e.target.value.slice(0, 2000))}
+          placeholder="Adicione uma legenda…"
+          className="min-w-0 flex-1 rounded-full bg-white px-4 py-3 text-[15px] text-ink-900 shadow-sm outline-none focus:ring-2 focus:ring-brand-200"
+          autoFocus
+        />
+        <button
+          type="submit"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_4px_12px_-4px_rgba(107,33,224,0.7)] hover:bg-brand-700"
+          aria-label="Enviar foto"
+        >
+          <SendHorizontal size={20} aria-hidden="true" />
+        </button>
+      </form>
     </div>
   );
 }
 
-function CampoMensagem({ nome, onEnviar }: { nome: string; onEnviar: (texto: string) => Promise<boolean> }) {
-  const [texto, setTexto] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const areaRef = useRef<HTMLTextAreaElement>(null);
-  const restante = TAMANHO_MAXIMO_MENSAGEM - texto.length;
-  const vazio = texto.trim().length === 0;
-
-  useLayoutEffect(() => {
-    const el = areaRef.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [texto]);
-
-  async function enviar() {
-    if (vazio || enviando) return;
-    const conteudo = texto;
-    setTexto("");
-    setEnviando(true);
-    try {
-      await onEnviar(conteudo);
-    } finally {
-      setEnviando(false);
-      areaRef.current?.focus();
+/** Foto em tela cheia. Fecha com Esc ou clicando fora. */
+function VisualizadorImagem({ url, onFechar }: { url: string; onFechar: () => void }) {
+  useEffect(() => {
+    function tecla(e: KeyboardEvent) {
+      if (e.key === "Escape") onFechar();
     }
-  }
-
+    document.addEventListener("keydown", tecla);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", tecla);
+      document.body.style.overflow = overflow;
+    };
+  }, [onFechar]);
   return (
-    <form
-      className="border-t border-ink-100 px-3 py-3 sm:px-5"
-      onSubmit={(e) => {
-        e.preventDefault();
-        enviar();
-      }}
-    >
-      <div className="flex items-end gap-2">
-        <label htmlFor="campo-mensagem" className="sr-only">
-          Mensagem para {nome}
-        </label>
-        <textarea
-          ref={areaRef}
-          id="campo-mensagem"
-          value={texto}
-          onChange={(e) => setTexto(e.target.value.slice(0, TAMANHO_MAXIMO_MENSAGEM))}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-              e.preventDefault();
-              enviar();
-            }
-          }}
-          rows={1}
-          placeholder="Escreva uma mensagem…"
-          className={`${cls.input} max-h-40 min-h-[2.75rem] resize-none !py-2.5 !text-[14px] leading-5`}
-        />
-        <button type="submit" disabled={vazio} className={`${cls.btnPrimario} h-11 shrink-0 !px-4`} aria-label="Enviar mensagem">
-          <Send size={16} aria-hidden="true" />
-          <span className="hidden sm:inline">Enviar</span>
+    <div className="fixed inset-0 z-[60] flex flex-col bg-[#0B0518]/95" role="dialog" aria-modal="true" aria-label="Foto" onClick={onFechar}>
+      <div className="flex justify-end gap-1 p-3">
+        {!url.startsWith("blob:") && (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => e.stopPropagation()}
+            className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/10"
+            aria-label="Abrir a foto original em outra aba"
+          >
+            <ExternalLink size={19} aria-hidden="true" />
+          </a>
+        )}
+        <button type="button" onClick={onFechar} className="flex h-10 w-10 items-center justify-center rounded-full text-white/85 hover:bg-white/10" aria-label="Fechar">
+          <X size={22} aria-hidden="true" />
         </button>
       </div>
-      <p className="mt-1.5 flex justify-between gap-3 px-1 text-[11px] text-ink-400">
-        <span className="hidden sm:inline">Enter envia · Shift + Enter quebra a linha</span>
-        {restante < 200 && <span className={restante < 50 ? "text-red-600" : ""}>{restante} caracteres restantes</span>}
-      </p>
-    </form>
+      <div className="flex min-h-0 flex-1 items-center justify-center p-4 pb-10">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={url} alt="Foto da conversa" className="max-h-full max-w-full rounded-lg object-contain" onClick={(e) => e.stopPropagation()} />
+      </div>
+    </div>
+  );
+}
+
+function dataCompleta(valor: string | null | undefined): string {
+  const d = parseDataFlexivel(valor);
+  return d ? d.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "—";
+}
+
+/** "Dados da mensagem": quando foi enviada, entregue e lida. */
+function DadosMensagem({ mensagem: m }: { mensagem: MensagemNaTela }) {
+  const linhas = [
+    { status: "enviada" as const, titulo: "Enviada", quando: m.dataEnvio },
+    { status: "entregue" as const, titulo: "Entregue", quando: m.dataEntrega ?? null },
+    { status: "lida" as const, titulo: "Lida", quando: m.lida ? m.dataLeitura : null },
+  ];
+  return (
+    <div>
+      <div className="mb-4 rounded-xl bg-[#E9DEFF] px-3 py-2 text-[14px] text-ink-900">
+        {m.conteudo || (m.urlImagem ? "📷 Foto" : "")}
+      </div>
+      <ul className="divide-y divide-ink-100">
+        {linhas.map((l) => (
+          <li key={l.titulo} className="flex items-center justify-between gap-3 py-2.5">
+            <span className="flex items-center gap-2 text-[14px] font-semibold text-ink-800">
+              <Tiques status={l.status} /> {l.titulo}
+            </span>
+            <span className="text-[13px] text-ink-500">{dataCompleta(l.quando)}</span>
+          </li>
+        ))}
+      </ul>
+      {statusEntrega(m) === "enviada" && (
+        <p className="mt-3 text-[12.5px] leading-5 text-ink-500">Ainda não chegou ao aparelho da outra pessoa: ela não abriu a PitcherX desde o envio.</p>
+      )}
+    </div>
   );
 }

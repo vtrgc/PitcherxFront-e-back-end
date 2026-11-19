@@ -6,8 +6,11 @@ import { listarConversas } from "../services/mensagem.service";
 import { Conversa } from "../types/Mensagem";
 import { useAtualizacaoPeriodica } from "./useAtualizacaoPeriodica";
 
-/** Lista de conversas: a primeira carga mostra carregamento; as seguintes atualizam em silêncio. */
-const INTERVALO_LISTA_MS = 10_000;
+/**
+ * Lista de conversas: a primeira carga mostra carregamento; as seguintes atualizam em silêncio
+ * (a cada poucos segundos, para "digitando…", online e os tiques aparecerem na lista).
+ */
+const INTERVALO_LISTA_MS = 4_000;
 
 export function useConversas() {
   const [conversas, setConversas] = useState<Conversa[]>([]);

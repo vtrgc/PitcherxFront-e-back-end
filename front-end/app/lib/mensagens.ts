@@ -1,5 +1,13 @@
 import { parseDataFlexivel } from "./date";
-import { Conversa, Mensagem, MensagemNaTela, SituacaoConversa } from "../types/Mensagem";
+import {
+  Conversa,
+  Mensagem,
+  MensagemNaTela,
+  ParticipanteConversa,
+  ReacaoMensagem,
+  SituacaoConversa,
+  StatusEntrega,
+} from "../types/Mensagem";
 
 /** Limite do backend (MensagemService.TAMANHO_MAXIMO). */
 export const TAMANHO_MAXIMO_MENSAGEM = 2000;
@@ -15,8 +23,15 @@ function mudou(atual: MensagemNaTela | undefined, nova: Mensagem): boolean {
     atual.conteudo !== nova.conteudo ||
     atual.excluida !== nova.excluida ||
     atual.lida !== nova.lida ||
-    atual.dataEdicao !== nova.dataEdicao
+    atual.dataEdicao !== nova.dataEdicao ||
+    (atual.dataEntrega ?? null) !== (nova.dataEntrega ?? null) ||
+    (atual.urlImagem ?? null) !== (nova.urlImagem ?? null) ||
+    chaveReacoes(atual.reacoes) !== chaveReacoes(nova.reacoes)
   );
+}
+
+function chaveReacoes(reacoes: ReacaoMensagem[] | undefined): string {
+  return (reacoes ?? []).map((r) => `${r.usuarioId}:${r.emoji}`).join("|");
 }
 
 /**
@@ -45,8 +60,100 @@ export function previaMensagem(m: Mensagem | null | undefined, tamanho = 80): st
   const prefixo = m.minha ? "Você: " : "";
   if (m.excluida) return `${prefixo}Mensagem apagada`;
   const texto = (m.conteudo ?? "").replace(/\s+/g, " ").trim();
+  if (m.urlImagem && !texto) return `${prefixo}📷 Foto`;
   const curto = texto.length > tamanho ? `${texto.slice(0, tamanho - 1).trimEnd()}…` : texto;
-  return `${prefixo}${curto}`;
+  return `${prefixo}${m.urlImagem ? "📷 " : ""}${curto}`;
+}
+
+/**
+ * Os "tiques" de uma mensagem minha: relógio (enviando), ✓ (enviada), ✓✓ cinza (entregue),
+ * ✓✓ azul (lida). null para mensagens recebidas ou apagadas.
+ */
+export function statusEntrega(m: MensagemNaTela): StatusEntrega | null {
+  if (!m.minha || m.excluida) return null;
+  if (m.estadoEnvio === "enviando") return "enviando";
+  if (m.estadoEnvio === "falhou") return "falhou";
+  if (m.lida) return "lida";
+  if (m.dataEntrega) return "entregue";
+  return "enviada";
+}
+
+/** "online", "digitando…" ou "visto por último hoje às 14:32". */
+export function textoPresenca(
+  p: Pick<ParticipanteConversa, "online" | "ultimoAcesso"> | null | undefined,
+  digitando = false,
+  agora = new Date()
+): string {
+  if (digitando) return "digitando…";
+  if (!p) return "";
+  if (p.online) return "online";
+  const visto = parseDataFlexivel(p.ultimoAcesso);
+  if (!visto) return "";
+  const hora = visto.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  if (mesmoDia(visto, agora)) return `visto por último hoje às ${hora}`;
+  const ontem = new Date(agora);
+  ontem.setDate(agora.getDate() - 1);
+  if (mesmoDia(visto, ontem)) return `visto por último ontem às ${hora}`;
+  const data = visto.toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    year: visto.getFullYear() === agora.getFullYear() ? undefined : "numeric",
+  });
+  return `visto por último em ${data} às ${hora}`;
+}
+
+// Construtor em vez de literal: o tsconfig mira ES2017, e o TypeScript recusa \p{...} em literais
+// abaixo de ES2018 (todos os navegadores atuais suportam).
+const SO_EMOJI = new RegExp("^(?:\\p{Extended_Pictographic}|\\p{Emoji_Modifier}|\\p{Regional_Indicator}|\\u200d|\\ufe0f|\\u20e3|\\s)+$", "u");
+const UM_EMOJI = new RegExp("\\p{Extended_Pictographic}|\\p{Regional_Indicator}{2}", "gu");
+
+/** Mensagem só com 1 a 3 emojis: aparece grande, como no WhatsApp. */
+export function ehSomenteEmoji(texto: string | null | undefined): boolean {
+  const t = (texto ?? "").trim();
+  if (!t || !SO_EMOJI.test(t)) return false;
+  const quantidade = (t.match(UM_EMOJI) ?? []).length;
+  return quantidade > 0 && quantidade <= 3;
+}
+
+export type ParteTexto = { tipo: "texto"; valor: string } | { tipo: "link"; valor: string; href: string };
+
+const LINK = /\b(https?:\/\/[^\s<>"']+|www\.[^\s<>"']+)/gi;
+
+/**
+ * Separa o texto em trechos e links clicáveis. Só http(s): "javascript:" e outros esquemas
+ * nunca viram link. A pontuação no fim ("veja https://x.com.") fica fora do link.
+ */
+export function partesComLinks(texto: string): ParteTexto[] {
+  const partes: ParteTexto[] = [];
+  let ultimo = 0;
+  for (const achado of texto.matchAll(LINK)) {
+    let url = achado[0];
+    const inicio = achado.index ?? 0;
+    const sobra = url.match(/[.,;:!?)\]]+$/);
+    if (sobra) url = url.slice(0, -sobra[0].length);
+    if (inicio > ultimo) partes.push({ tipo: "texto", valor: texto.slice(ultimo, inicio) });
+    partes.push({ tipo: "link", valor: url, href: url.toLowerCase().startsWith("www.") ? `https://${url}` : url });
+    ultimo = inicio + url.length;
+  }
+  if (ultimo < texto.length) partes.push({ tipo: "texto", valor: texto.slice(ultimo) });
+  return partes;
+}
+
+/** Reações agrupadas por emoji, na ordem em que apareceram. */
+export function agruparReacoes(reacoes: ReacaoMensagem[] | undefined): { emoji: string; quantidade: number; minha: boolean }[] {
+  const grupos = new Map<string, { emoji: string; quantidade: number; minha: boolean }>();
+  for (const r of reacoes ?? []) {
+    const g = grupos.get(r.emoji) ?? { emoji: r.emoji, quantidade: 0, minha: false };
+    g.quantidade += 1;
+    g.minha = g.minha || r.minha;
+    grupos.set(r.emoji, g);
+  }
+  return [...grupos.values()];
+}
+
+/** Primeiro nome, para cabeçalhos curtos ("Ana"). */
+export function primeiroNome(nome: string | null | undefined): string {
+  return (nome ?? "").trim().split(/\s+/)[0] || "";
 }
 
 function mesmoDia(a: Date, b: Date) {

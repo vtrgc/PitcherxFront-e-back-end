@@ -10,14 +10,37 @@ export type SituacaoConversa =
   | "CONTA_INDISPONIVEL"
   | "MESMO_USUARIO";
 
-/** ParticipanteConversaDTO — a outra pessoa da conversa. */
+/**
+ * ParticipanteConversaDTO — a outra pessoa da conversa. A presença (online / visto por último)
+ * só vem para quem tem conexão aceita.
+ */
 export interface ParticipanteConversa {
   idUsuario: number;
   nomeUsuario: string;
   urlImagemUsuario: string | null;
+  online?: boolean;
+  ultimoAcesso?: string | null;
 }
 
-/** MensagemResponseDTO. `conteudo` é null quando a mensagem foi apagada. */
+/** RespostaMensagemDTO — a mensagem citada dentro de uma resposta. */
+export interface RespostaMensagem {
+  idMensagem: number;
+  remetenteId: number;
+  /** null quando a mensagem citada foi apagada. */
+  conteudo: string | null;
+  temImagem: boolean;
+  excluida: boolean;
+  minha: boolean;
+}
+
+/** ReacaoMensagemDTO — uma reação por participante. */
+export interface ReacaoMensagem {
+  emoji: string;
+  usuarioId: number;
+  minha: boolean;
+}
+
+/** MensagemResponseDTO. `conteudo` é null quando a mensagem foi apagada (em fotos, é a legenda). */
 export interface Mensagem {
   idMensagem: number;
   conversaId: number;
@@ -29,6 +52,12 @@ export interface Mensagem {
   dataEdicao: string | null;
   excluida: boolean;
   minha: boolean;
+  /** Chegou ao aparelho do destinatário (segundo tique). */
+  dataEntrega?: string | null;
+  /** Foto enviada na conversa. */
+  urlImagem?: string | null;
+  resposta?: RespostaMensagem | null;
+  reacoes?: ReacaoMensagem[];
 }
 
 /** ConversaResponseDTO. */
@@ -41,6 +70,8 @@ export interface Conversa {
   situacao: SituacaoConversa;
   motivoBloqueio: string | null;
   dataUltimaMensagem: string | null;
+  /** A outra pessoa está digitando agora. */
+  digitando?: boolean;
 }
 
 /** HistoricoMensagensDTO. `cursor` vai no parâmetro `desde` da próxima atualização. */
@@ -48,6 +79,9 @@ export interface HistoricoMensagens {
   mensagens: Mensagem[];
   temMais: boolean;
   cursor: string;
+  /** A outra pessoa, com a presença atualizada. */
+  participante?: ParticipanteConversa | null;
+  digitando?: boolean;
 }
 
 /** PermissaoMensagemDTO. */
@@ -56,6 +90,18 @@ export interface PermissaoMensagem {
   podeEnviar: boolean;
   situacao: SituacaoConversa;
   motivo: string | null;
+  conversaId: number | null;
+}
+
+/** ContatoMensagemDTO — seguidores e pessoas seguidas com conexão aceita. */
+export interface ContatoMensagem {
+  idUsuario: number;
+  nomeUsuario: string;
+  urlImagemUsuario: string | null;
+  segueVoce: boolean;
+  voceSegue: boolean;
+  online: boolean;
+  ultimoAcesso: string | null;
   conversaId: number | null;
 }
 
@@ -68,4 +114,10 @@ export interface MensagemNaTela extends Mensagem {
   chaveCliente?: string;
   estadoEnvio?: "enviando" | "falhou";
   erroEnvio?: string;
+  /** Foto escolhida, ainda não confirmada (arquivo para reenviar + prévia local). */
+  arquivoPendente?: File;
+  previaLocal?: string;
 }
+
+/** Os "tiques" de uma mensagem minha. */
+export type StatusEntrega = "enviando" | "falhou" | "enviada" | "entregue" | "lida";
