@@ -86,6 +86,20 @@ public class Usuario implements UserDetails {
     @Column(name = "tentativas_identidade", nullable = false)
     private Integer tentativasIdentidade = 0;
 
+    /**
+     * Códigos de verificação errados digitados desde o último envio. Ao chegar ao limite o código
+     * é invalidado e a pessoa precisa pedir outro (evita adivinhar os 6 dígitos por tentativa).
+     */
+    @Column(name = "tentativas_codigo_verificacao", nullable = false, columnDefinition = "integer default 0")
+    private Integer tentativasCodigoVerificacao = 0;
+
+    /**
+     * Última atividade registrada na plataforma ("visto por último" das mensagens). Gravado por
+     * {@code PresencaService} com atualização em lote, sem passar pelo @UpdateTimestamp.
+     */
+    @Column(name = "ultimo_acesso")
+    private java.time.Instant ultimoAcesso;
+
     @ManyToOne
     @JoinColumn(name = "nivel_conta_id")
     private NivelConta nivelConta;

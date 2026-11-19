@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
  *
  * @param chaveCliente identificador do envio gerado pelo front (UUID); reenviar com a mesma chave
  *                     devolve a mensagem já criada em vez de duplicá-la
+ * @param respostaAId  mensagem citada ("responder"); precisa ser da mesma conversa
  */
 public record MensagemRequestDTO(
         @NotNull(message = "Informe o destinatário.")
@@ -17,6 +18,7 @@ public record MensagemRequestDTO(
         @Size(max = 2000, message = "A mensagem pode ter no máximo 2000 caracteres.")
         String conteudo,
         @Size(max = 64, message = "Chave de envio inválida.")
-        String chaveCliente
+        String chaveCliente,
+        Long respostaAId
 ) {
 }

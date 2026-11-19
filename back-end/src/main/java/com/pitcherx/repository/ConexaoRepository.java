@@ -45,6 +45,12 @@ public interface ConexaoRepository extends JpaRepository<Conexao, Long> {
             + "WHERE c.seguidor.idUsuario = :usuarioId OR c.seguido.idUsuario = :usuarioId")
     List<Object[]> vinculosDoUsuario(@Param("usuarioId") Long usuarioId);
 
+    /** Conexões ACEITAS do usuário nos dois sentidos (contatos das mensagens). */
+    @Query("SELECT c FROM Conexao c JOIN FETCH c.seguidor JOIN FETCH c.seguido "
+            + "WHERE c.status = com.pitcherx.model.StatusConexao.ACEITO "
+            + "AND (c.seguidor.idUsuario = :usuarioId OR c.seguido.idUsuario = :usuarioId)")
+    List<com.pitcherx.model.Conexao> aceitasDoUsuario(@Param("usuarioId") Long usuarioId);
+
     /** Usado na exclusão de conta (as duas direções). */
     @Modifying
     @Query("DELETE FROM Conexao c WHERE c.seguidor.idUsuario = :usuarioId OR c.seguido.idUsuario = :usuarioId")

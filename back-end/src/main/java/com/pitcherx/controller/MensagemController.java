@@ -10,6 +10,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.Instant;
 import java.util.List;
@@ -69,6 +70,57 @@ public class MensagemController {
                     .orElseGet(() -> mensagemService.enviar(dto));
         }
         return ResponseEntity.status(resultado.criada() ? HttpStatus.CREATED : HttpStatus.OK).body(resultado.mensagem());
+    }
+
+    @PostMapping(value = "/imagem", consumes = "multipart/form-data")
+    @Operation(summary = "Enviar foto",
+            description = "Foto (JPEG, PNG ou WebP, até 10 MB) com legenda opcional. Mesmas regras do envio de texto, "
+                    + "inclusive a chaveCliente para não duplicar em reenvios.")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USUARIO', 'EMPRESA')")
+    public ResponseEntity<MensagemResponseDTO> enviarImagem(@RequestParam("destinatarioId") Long destinatarioId,
+                                                            @RequestParam("arquivo") MultipartFile arquivo,
+                                                            @RequestParam(value = "legenda", required = false) String legenda,
+                                                            @RequestParam(value = "chaveCliente", required = false) String chaveCliente,
+                                                            @RequestParam(value = "respostaAId", required = false) Long respostaAId) {
+        MensagemService.ResultadoEnvio resultado;
+        try {
+            resultado = mensagemService.enviarImagem(destinatarioId, arquivo, legenda, chaveCliente, respostaAId);
+        } catch (DataIntegrityViolationException corrida) {
+            resultado = mensagemService.buscarPorChave(chaveCliente)
+                    .map(m -> new MensagemService.ResultadoEnvio(m, false))
+                    .orElseThrow(() -> corrida);
+        }
+        return ResponseEntity.status(resultado.criada() ? HttpStatus.CREATED : HttpStatus.OK).body(resultado.mensagem());
+    }
+
+    @GetMapping("/contatos")
+    @Operation(summary = "Contatos", description = "Seguidores e pessoas seguidas com conexão aceita (com quem dá para conversar), "
+            + "com presença e a conversa existente.")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USUARIO', 'EMPRESA')")
+    public ResponseEntity<List<ContatoMensagemDTO>> contatos() {
+        return ResponseEntity.ok(mensagemService.contatos());
+    }
+
+    @PostMapping("/conversas/{conversaId}/digitando")
+    @Operation(summary = "Avisar que está digitando", description = "O aviso vale por alguns segundos; o front repete enquanto a pessoa digita.")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USUARIO', 'EMPRESA')")
+    public ResponseEntity<Void> digitando(@PathVariable Long conversaId) {
+        mensagemService.registrarDigitacao(conversaId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PutMapping("/{mensagemId}/reacao")
+    @Operation(summary = "Reagir", description = "Uma reação por pessoa: outro emoji troca; o mesmo emoji de novo remove.")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USUARIO', 'EMPRESA')")
+    public ResponseEntity<MensagemResponseDTO> reagir(@PathVariable Long mensagemId, @Valid @RequestBody ReacaoRequestDTO dto) {
+        return ResponseEntity.ok(mensagemService.reagir(mensagemId, dto.emoji()));
+    }
+
+    @DeleteMapping("/{mensagemId}/reacao")
+    @Operation(summary = "Remover reação")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USUARIO', 'EMPRESA')")
+    public ResponseEntity<MensagemResponseDTO> removerReacao(@PathVariable Long mensagemId) {
+        return ResponseEntity.ok(mensagemService.removerReacao(mensagemId));
     }
 
     @PutMapping("/conversas/{conversaId}/lida")

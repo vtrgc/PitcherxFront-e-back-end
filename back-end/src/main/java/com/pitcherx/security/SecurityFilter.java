@@ -24,10 +24,13 @@ public class SecurityFilter extends OncePerRequestFilter {
 
     private final TokenConfig tokenConfig;
     private final UsuarioRepository usuarioRepository;
+    private final com.pitcherx.service.PresencaService presencaService;
 
-    public SecurityFilter(TokenConfig tokenConfig, UsuarioRepository usuarioRepository) {
+    public SecurityFilter(TokenConfig tokenConfig, UsuarioRepository usuarioRepository,
+                          com.pitcherx.service.PresencaService presencaService) {
         this.usuarioRepository = usuarioRepository;
         this.tokenConfig = tokenConfig;
+        this.presencaService = presencaService;
     }
 
     @Override
@@ -57,6 +60,8 @@ public class SecurityFilter extends OncePerRequestFilter {
 
                 UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(usuario, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authenticationToken);
+                // Toda requisição autenticada conta como atividade ("online" nas mensagens).
+                presencaService.registrarAtividade(usuario.getIdUsuario());
             }
         }
         filterChain.doFilter(request, response);

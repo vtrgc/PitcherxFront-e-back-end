@@ -26,4 +26,13 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     List<Usuario> findByStatusAnaliseIdentidade(String statusAnaliseIdentidade);
 
     Page<Usuario> findByStatusAnaliseIdentidade(String statusAnaliseIdentidade, Pageable pageable);
+
+    /** Fila da análise de identidade: só quem já enviou a foto (o cadastro pode estar no meio). */
+    Page<Usuario> findByStatusAnaliseIdentidadeAndUrlComprovanteIdentidadeIsNotNull(String statusAnaliseIdentidade, Pageable pageable);
+
+    /** Grava o "visto por último" sem carregar a entidade nem mexer em data_atualizacao_usuario. */
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("UPDATE Usuario u SET u.ultimoAcesso = :instante WHERE u.idUsuario = :id")
+    int registrarUltimoAcesso(@org.springframework.data.repository.query.Param("id") Long id,
+                              @org.springframework.data.repository.query.Param("instante") java.time.Instant instante);
 }

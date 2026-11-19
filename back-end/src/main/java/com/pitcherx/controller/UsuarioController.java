@@ -69,6 +69,28 @@ import java.util.List;
             return ResponseEntity.status(HttpStatus.OK).body(usuarioResponseDTO);
         }
 
+        /*
+         * Cadastro em etapas, sem sessão (a conta só é ativada depois da aprovação da foto):
+         *   1. POST /usuario/cadastro-usuario            → cria a conta e envia o código por e-mail
+         *   2. POST /usuario/cadastro/verificar-email    → confirma o e-mail com o código
+         *   3. POST /usuario/cadastro/comprovante-identidade → foto de verificação (exige a etapa 2)
+         *   4. a administração aprova a foto e a conta é ativada
+         */
+        @PostMapping("/cadastro/verificar-email")
+        @Operation(summary = "Confirmar o e-mail no cadastro (etapa 2, sem login)",
+                description = "Confere o código enviado por e-mail. Após 5 erros o código é cancelado e é preciso pedir outro.")
+        public ResponseEntity<UsuarioResponseDTO> verificarEmailCadastro(@Valid @RequestBody VerificarEmailCadastroRequestDTO dto) {
+            return ResponseEntity.ok(usuarioService.verificarEmailCadastro(dto.emailUsuario(), dto.codigoVerificacao()));
+        }
+
+        @PostMapping("/cadastro/reenviar-codigo")
+        @Operation(summary = "Pedir um novo código no cadastro (sem login)",
+                description = "Responde 204 mesmo para e-mail inexistente ou já verificado (não revela quais e-mails têm conta).")
+        public ResponseEntity<Void> reenviarCodigoCadastro(@Valid @RequestBody ReenviarCodigoCadastroRequestDTO dto) {
+            usuarioService.reenviarCodigoCadastro(dto.emailUsuario());
+            return ResponseEntity.noContent().build();
+        }
+
         @PostMapping("/reenviar-codigo-verificacao")
         @PreAuthorize("isAuthenticated()")
         @Operation(description = "Gera e envia por e-mail um novo código de verificação para a conta logada (ainda não verificada).")

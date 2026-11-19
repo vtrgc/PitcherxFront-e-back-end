@@ -101,3 +101,26 @@ As imagens são gravadas no filesystem configurado por `UPLOAD_DIR` e servidas s
 - Galeria de projeto: `PUT /projeto/{id}/imagens` e `DELETE /projeto/{id}/imagens`.
 
 Os endpoints de substituição de galeria recebem um campo multipart `arquivos` repetido uma vez por imagem. A ordem dos arquivos enviados define a ordem do carrossel. Somente o proprietário do conteúdo (ou um administrador) pode modificar imagens. Respostas de postagem e projeto incluem a lista `imagens` e mantêm os campos URL antigos apontando para a primeira imagem.
+
+## Cadastro em etapas
+
+A conta só fica ativa depois da aprovação da foto, então as etapas 2 e 3 não usam token:
+
+1. `POST /usuario/cadastro-usuario` cria a conta (inativa) e envia um código de 6 dígitos por e-mail.
+2. `POST /usuario/cadastro/verificar-email` `{ emailUsuario, codigoVerificacao }` confirma o e-mail. Depois de 5 códigos errados o código é cancelado (`CODIGO_BLOQUEADO`); `POST /usuario/cadastro/reenviar-codigo` `{ emailUsuario }` gera outro (responde 204 mesmo para e-mail inexistente).
+3. `POST /usuario/cadastro/comprovante-identidade` (multipart `emailUsuario`, `senhaUsuario`, `arquivo`) envia a foto. É recusado com `EMAIL_NAO_VERIFICADO` enquanto a etapa 2 não for feita.
+4. A administração aprova em `POST /usuario/admin/analise-identidade/{id}`. A fila (`GET /usuario/admin/identidade-pendentes`) só mostra quem já enviou a foto.
+
+O login de uma conta inativa responde 400 com o `errorCode` da etapa pendente — `EMAIL_NAO_VERIFICADO`, `IDENTIDADE_NAO_ENVIADA`, `IDENTIDADE_EM_ANALISE`, `IDENTIDADE_REPROVADA` ou `CONTA_DESATIVADA` (só depois de a senha conferir) —, e o front retoma o cadastro de onde parou.
+
+## Mensagens
+
+Só entre conexões aceitas (em qualquer sentido); a regra é conferida no servidor a cada ação. Além de enviar, editar (15 min) e apagar:
+
+- `GET /mensagem/contatos` — seguidores e pessoas seguidas com conexão aceita, com `online`, `ultimoAcesso` e a conversa existente.
+- `POST /mensagem` aceita `respostaAId` (responder citando uma mensagem da mesma conversa).
+- `POST /mensagem/imagem` (multipart `destinatarioId`, `arquivo`, `legenda?`, `chaveCliente?`, `respostaAId?`) — foto com legenda.
+- `PUT /mensagem/{id}/reacao` `{ emoji }` e `DELETE /mensagem/{id}/reacao` — uma reação por pessoa; o mesmo emoji de novo remove.
+- `POST /mensagem/conversas/{id}/digitando` — "digitando…" (vale ~6 s; o front repete enquanto a pessoa digita).
+- Tiques: `dataEntrega` é preenchida quando o destinatário consulta as conversas ou o contador (`GET /mensagem/nao-lidas`); `lida`/`dataLeitura` quando ele abre a conversa.
+- O histórico (`GET /mensagem/conversas/{id}/mensagens`) devolve também `participante` (online / visto por último) e `digitando`. A presença fica em memória (`PresencaService`): toda requisição autenticada conta como atividade, e o "visto por último" é gravado no máximo uma vez por minuto.

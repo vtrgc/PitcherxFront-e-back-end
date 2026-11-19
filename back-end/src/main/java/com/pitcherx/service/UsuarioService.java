@@ -87,6 +87,8 @@ public class UsuarioService {
     @org.springframework.beans.factory.annotation.Autowired
     private com.pitcherx.repository.ConversaRepository conversaRepository;
     @org.springframework.beans.factory.annotation.Autowired
+    private com.pitcherx.repository.MensagemReacaoRepository mensagemReacaoRepository;
+    @org.springframework.beans.factory.annotation.Autowired
     private com.pitcherx.repository.CurtidaRepository curtidaRepository;
     @org.springframework.beans.factory.annotation.Autowired
     private com.pitcherx.repository.SenhaResetTokenRepository senhaResetTokenRepository;
@@ -145,7 +147,16 @@ public class UsuarioService {
         usuario.setStatusAnaliseIdentidade("PENDENTE");
         usuario.setTentativasIdentidade(0);
 
-        Usuario salvo = usuarioRepository.save(usuario);
+        usuario.setTentativasCodigoVerificacao(0);
+
+        Usuario salvo;
+        try {
+            // flush agora: dois envios simultâneos do mesmo formulário (duplo clique) passavam pela
+            // verificação acima e o segundo estourava a chave única como erro 500.
+            salvo = usuarioRepository.saveAndFlush(usuario);
+        } catch (DataIntegrityViolationException e) {
+            throw new IllegalArgumentException("Já existe um usuário com esse email!");
+        }
         enviarEmailSemInterromper("código de verificação",
                 () -> emailService.enviarCodigoVerificacao(usuario.getEmailUsuario(), usuario.getNomeUsuario(), codigoVerificacao));
         return usuarioMapper.toDTO(salvo);
@@ -195,7 +206,7 @@ public class UsuarioService {
      * pessoa logada confirmava a conta de outra se acertasse o código dela, e dois cadastros com
      * o mesmo código (6 dígitos) faziam a busca devolver dois resultados e falhar.
      */
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public UsuarioResponseDTO verificarConta(String codigoVerificacao) {
         Usuario usuario = usuarioRepository.findById(permissoes.idUsuarioAtual())
                 .orElseThrow(() -> new EntityNotFoundException("Sem usuário com o ID informado!"));
@@ -203,16 +214,83 @@ public class UsuarioService {
         if (usuario.isVerificado()) {
             throw new IllegalArgumentException("Conta já foi verificada!");
         }
-        String esperado = usuario.getCodigoVerificacao();
-        if (esperado == null || codigoVerificacao == null || !esperado.equals(codigoVerificacao.trim())) {
-            throw new IllegalArgumentException("Código de verificação inválido!");
-        }
+        conferirCodigo(usuario, codigoVerificacao);
+        return usuarioMapper.toDTO(usuarioRepository.save(usuario));
+    }
 
+    /** Erros seguidos permitidos antes de o código ser invalidado. */
+    static final int LIMITE_TENTATIVAS_CODIGO = 5;
+
+    /**
+     * Confere o código e marca o e-mail como verificado. Cada erro conta uma tentativa e é gravado
+     * na hora; no limite o código deixa de valer (a pessoa pede outro), o que impede adivinhar os
+     * 6 dígitos por força bruta.
+     */
+    private void conferirCodigo(Usuario usuario, String codigoDigitado) {
+        String esperado = usuario.getCodigoVerificacao();
+        if (esperado == null) {
+            throw new BusinessException("Este código não vale mais. Peça um novo código de verificação.", "CODIGO_EXPIRADO");
+        }
+        String digitado = codigoDigitado == null ? "" : codigoDigitado.replaceAll("\\D", "");
+        if (!esperado.equals(digitado)) {
+            int tentativas = (usuario.getTentativasCodigoVerificacao() == null ? 0 : usuario.getTentativasCodigoVerificacao()) + 1;
+            usuario.setTentativasCodigoVerificacao(tentativas);
+            if (tentativas >= LIMITE_TENTATIVAS_CODIGO) usuario.setCodigoVerificacao(null);
+            usuarioRepository.saveAndFlush(usuario);
+            if (tentativas >= LIMITE_TENTATIVAS_CODIGO) {
+                throw new BusinessException("Você errou o código " + LIMITE_TENTATIVAS_CODIGO
+                        + " vezes. Por segurança ele foi cancelado: peça um novo código.", "CODIGO_BLOQUEADO");
+            }
+            int restantes = LIMITE_TENTATIVAS_CODIGO - tentativas;
+            throw new BusinessException("Código de verificação inválido! Restam " + restantes
+                    + (restantes == 1 ? " tentativa." : " tentativas."), "CODIGO_INVALIDO");
+        }
         usuario.setVerificado(true);
         usuario.setCodigoVerificacao(null);
+        usuario.setTentativasCodigoVerificacao(0);
+    }
 
-        Usuario salvo = usuarioRepository.save(usuario);
-        return usuarioMapper.toDTO(salvo);
+    private java.util.Optional<Usuario> buscarPorEmailInformado(String email) {
+        String normalizado = email == null ? "" : email.trim();
+        return usuarioRepository.findUserByEmailUsuario(normalizado.toLowerCase())
+                .or(() -> usuarioRepository.findUserByEmailUsuario(normalizado));
+    }
+
+    /**
+     * Etapa 2 do cadastro: confirma o e-mail com o código, sem sessão (a conta só fica ativa depois
+     * da aprovação da foto). E-mail inexistente e código errado têm a mesma resposta.
+     * noRollbackFor: a tentativa errada precisa ficar gravada.
+     */
+    @Transactional(noRollbackFor = BusinessException.class)
+    public UsuarioResponseDTO verificarEmailCadastro(String email, String codigo) {
+        Usuario usuario = buscarPorEmailInformado(email)
+                .orElseThrow(() -> new BusinessException("Código de verificação inválido!", "CODIGO_INVALIDO"));
+        if (usuario.isVerificado()) {
+            // Já confirmado (outra aba, botão clicado duas vezes): segue para a próxima etapa.
+            return usuarioMapper.toDTO(usuario);
+        }
+        conferirCodigo(usuario, codigo);
+        return usuarioMapper.toDTO(usuarioRepository.save(usuario));
+    }
+
+    /**
+     * Novo código durante o cadastro. Responde igual para e-mail inexistente ou já verificado, para
+     * não revelar quais e-mails têm conta.
+     */
+    @Transactional
+    public void reenviarCodigoCadastro(String email) {
+        Usuario usuario = buscarPorEmailInformado(email).orElse(null);
+        if (usuario == null || usuario.isVerificado()) return;
+        String codigo = gerarCodigoVerificacao();
+        usuario.setCodigoVerificacao(codigo);
+        usuario.setTentativasCodigoVerificacao(0);
+        usuarioRepository.save(usuario);
+        try {
+            emailService.enviarCodigoVerificacao(usuario.getEmailUsuario(), usuario.getNomeUsuario(), codigo);
+        } catch (RuntimeException e) {
+            LOG_EMAIL.error("Falha ao reenviar o código de verificação do cadastro: {}", e.getMessage());
+            throw new BusinessException("Não foi possível enviar o e-mail com o novo código agora. Tente novamente em alguns minutos.", "FALHA_ENVIO_EMAIL");
+        }
     }
 
     /** Gera um novo código para a conta logada (ainda não verificada) e o envia por e-mail. */
@@ -225,6 +303,7 @@ public class UsuarioService {
         }
         String codigo = gerarCodigoVerificacao();
         usuario.setCodigoVerificacao(codigo);
+        usuario.setTentativasCodigoVerificacao(0);
         usuarioRepository.save(usuario);
         try {
             emailService.enviarCodigoVerificacao(usuario.getEmailUsuario(), usuario.getNomeUsuario(), codigo);
@@ -245,8 +324,11 @@ public class UsuarioService {
         // "identidade aprovada" (que toda conta ativa recebe) impedia a exclusão: o erro só
         // surgia no commit e virava 500.
         notificacaoRepository.apagarDoUsuario(idUsuario);
-        // Conversas privadas da conta (as mensagens primeiro, por causa da chave estrangeira).
+        // Conversas privadas da conta (reações, depois mensagens, por causa das chaves estrangeiras).
+        List<String> fotosDasConversas = mensagemRepository.imagensDasConversasDoUsuario(idUsuario);
+        mensagemReacaoRepository.apagarDasConversasDoUsuario(idUsuario);
         mensagemRepository.apagarDasConversasDoUsuario(idUsuario);
+        if (!fotosDasConversas.isEmpty()) uploadUtil.limparAposTransacaoImagens(fotosDasConversas, List.of());
         conversaRepository.apagarDoUsuario(idUsuario);
         conexaoRepository.apagarDoUsuario(idUsuario);
         curtidaRepository.apagarDoUsuario(idUsuario);
@@ -281,7 +363,7 @@ public class UsuarioService {
         }
 
         if (!usuario.getActive()) {
-            throw new IllegalArgumentException("Sua conta ainda não foi ativada. Aguarde a aprovação da identidade pelo admin.");
+            throw etapaPendenteDoCadastro(usuario);
         }
 
         UsernamePasswordAuthenticationToken authenticationToken =
@@ -304,6 +386,28 @@ public class UsuarioService {
                 usuario.getRoles(),
                 usuario.isVerificado()
         );
+    }
+
+    /**
+     * Conta inativa: devolve em que ponto do cadastro ela parou (só depois de a senha conferir), para
+     * a tela de login levar a pessoa direto à etapa que falta. O texto mantém "ativada" para os
+     * clientes antigos, que reconheciam a conta inativa pela mensagem.
+     */
+    private BusinessException etapaPendenteDoCadastro(Usuario usuario) {
+        if (!usuario.isVerificado()) {
+            return new BusinessException("Sua conta ainda não foi ativada: confirme o seu e-mail com o código que enviamos.", "EMAIL_NAO_VERIFICADO");
+        }
+        String status = usuario.getStatusAnaliseIdentidade();
+        if ("REPROVADA".equals(status)) {
+            return new BusinessException("Sua conta ainda não foi ativada: a foto de verificação foi reprovada. Envie uma nova foto.", "IDENTIDADE_REPROVADA");
+        }
+        if ("APROVADA".equals(status)) {
+            return new BusinessException("Esta conta está desativada. Fale com um administrador da plataforma.", "CONTA_DESATIVADA");
+        }
+        if (usuario.getUrlComprovanteIdentidade() == null || usuario.getUrlComprovanteIdentidade().isBlank()) {
+            return new BusinessException("Sua conta ainda não foi ativada: envie a foto de verificação de identidade.", "IDENTIDADE_NAO_ENVIADA");
+        }
+        return new BusinessException("Sua conta ainda não foi ativada. A administração está analisando a sua foto de verificação.", "IDENTIDADE_EM_ANALISE");
     }
 
     @Transactional
@@ -383,6 +487,9 @@ public class UsuarioService {
         if (Boolean.TRUE.equals(usuario.getActive())) {
             throw new BusinessException("Sua conta já está ativa. Entre na plataforma para ver a sua verificação.", "CONTA_JA_ATIVA");
         }
+        if (!usuario.isVerificado()) {
+            throw new BusinessException("Confirme o seu e-mail com o código de verificação antes de enviar a foto.", "EMAIL_NAO_VERIFICADO");
+        }
         return enviarComprovanteIdentidade(usuario.getIdUsuario(), arquivo);
     }
 
@@ -449,7 +556,7 @@ public class UsuarioService {
 
     @Transactional(readOnly = true)
     public Page<UsuarioResponseDTO> listarPendentesIdentidade(Pageable pageable) {
-        return usuarioRepository.findByStatusAnaliseIdentidade("PENDENTE", pageable)
+        return usuarioRepository.findByStatusAnaliseIdentidadeAndUrlComprovanteIdentidadeIsNotNull("PENDENTE", pageable)
                 .map(usuarioMapper::toDTO);
     }
 

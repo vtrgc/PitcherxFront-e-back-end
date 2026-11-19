@@ -55,4 +55,17 @@ public class Mensagem {
     /** Identificador do envio gerado pelo front; repetir a chave devolve a mesma mensagem. */
     @Column(name = "chave_cliente", length = 64)
     private String chaveCliente;
+
+    /** Quando chegou ao aparelho do destinatário (o segundo "✓"). Null = só enviada. */
+    @Column(name = "data_entrega")
+    private Instant dataEntrega;
+
+    /** Mensagem citada ("responder"), sempre da mesma conversa. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "resposta_a_id")
+    private Mensagem respostaA;
+
+    /** Foto enviada na conversa (o conteúdo vira a legenda, que pode ficar vazia). */
+    @Column(name = "url_imagem", length = 500)
+    private String urlImagem;
 }

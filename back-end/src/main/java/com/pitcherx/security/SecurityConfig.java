@@ -34,6 +34,8 @@ public class SecurityConfig {
                         .requestMatchers("/usuario/login",
                                 "/usuario/cadastro-usuario",
                                 "/usuario/cadastro/comprovante-identidade",
+                                "/usuario/cadastro/verificar-email",
+                                "/usuario/cadastro/reenviar-codigo",
                                 "/usuario/esqueci-senha",
                                 "/usuario/validar-token",
                                 "/usuario/resetar-senha",
