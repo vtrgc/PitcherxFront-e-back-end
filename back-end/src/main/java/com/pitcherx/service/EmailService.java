@@ -5,7 +5,6 @@ import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import org.thymeleaf.TemplateEngine;
 import org.thymeleaf.context.Context;
 
@@ -22,7 +21,6 @@ public class EmailService {
         this.templateEngine = templateEngine;
     }
 
-    @Transactional
     public void enviarSaudacoes(String email, String nome) {
         try {
             Context context = new Context();
@@ -48,7 +46,6 @@ public class EmailService {
         }
     }
 
-    @Transactional
     public void enviarEmailRedefinirSenha(String email, String nome, String codigo) {
         try {
             Context context = new Context();
@@ -76,7 +73,6 @@ public class EmailService {
         }
     }
 
-    @Transactional
     public void enviarCodigoVerificacao(String email, String nome, String codigo) {
         try {
             Context context = new Context();
@@ -104,7 +100,6 @@ public class EmailService {
         }
     }
 
-    @Transactional
     public void enviarAceiteTermoVinculo(String email, String nome, Long projetoId, String nomeProjeto) {
         try {
             Context context = new Context();
@@ -132,7 +127,6 @@ public class EmailService {
         }
     }
 
-    @Transactional
     public void enviarIdentidadeAprovada(String email, String nome) {
         try {
             Context context = new Context();
@@ -158,7 +152,6 @@ public class EmailService {
         }
     }
 
-    @Transactional
     public void enviarIdentidadeReprovada(String email, String nome, String justificativa) {
         try {
             Context context = new Context();
