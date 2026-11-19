@@ -68,6 +68,57 @@ export async function verificarConta(codigoVerificacao: string) {
   return usuario;
 }
 
+/**
+ * Cadastro em etapas (sem sessão — a conta só é ativada depois da aprovação da foto):
+ *   1. cadastrarUsuario → 2. verificarEmailCadastro → 3. enviarFotoVerificacaoSemLogin → 4. aprovação.
+ * POST /usuario/cadastro/verificar-email — confere o código enviado por e-mail. Depois de 5 erros
+ * o código é cancelado (errorCode CODIGO_BLOQUEADO) e é preciso pedir outro.
+ */
+export function verificarEmailCadastro(emailUsuario: string, codigoVerificacao: string) {
+  return api<Usuario>("/usuario/cadastro/verificar-email", {
+    method: "POST",
+    body: JSON.stringify({ emailUsuario: emailUsuario.trim(), codigoVerificacao }),
+    semAutenticacao: true,
+  });
+}
+
+/** POST /usuario/cadastro/reenviar-codigo — novo código durante o cadastro (204 sempre). */
+export async function reenviarCodigoCadastro(emailUsuario: string) {
+  await api<void>("/usuario/cadastro/reenviar-codigo", {
+    method: "POST",
+    body: JSON.stringify({ emailUsuario: emailUsuario.trim() }),
+    semAutenticacao: true,
+  });
+}
+
+/**
+ * Em que etapa do cadastro uma conta inativa parou: o login devolve 400 com um destes
+ * `errorCode` (depois de conferir a senha), e a tela leva a pessoa direto à etapa que falta.
+ */
+export type EtapaCadastroPendente =
+  | "EMAIL_NAO_VERIFICADO"
+  | "IDENTIDADE_NAO_ENVIADA"
+  | "IDENTIDADE_REPROVADA"
+  | "IDENTIDADE_EM_ANALISE"
+  | "CONTA_DESATIVADA";
+
+const ETAPAS_PENDENTES: EtapaCadastroPendente[] = [
+  "EMAIL_NAO_VERIFICADO",
+  "IDENTIDADE_NAO_ENVIADA",
+  "IDENTIDADE_REPROVADA",
+  "IDENTIDADE_EM_ANALISE",
+  "CONTA_DESATIVADA",
+];
+
+export function etapaPendenteDoErro(error: unknown): EtapaCadastroPendente | null {
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
+  const codigo = String(error.payload?.errorCode ?? "");
+  if ((ETAPAS_PENDENTES as string[]).includes(codigo)) return codigo as EtapaCadastroPendente;
+  // Backend antigo: só a mensagem dizia que a conta estava inativa.
+  if (/ativad/i.test(error.payload?.message ?? "")) return "IDENTIDADE_EM_ANALISE";
+  return null;
+}
+
 /** POST /usuario/reenviar-codigo-verificacao — gera e envia por e-mail um novo código (204). */
 export async function reenviarCodigoVerificacao() {
   await api<void>("/usuario/reenviar-codigo-verificacao", { method: "POST" });

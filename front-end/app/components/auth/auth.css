@@ -497,6 +497,161 @@
 }
 
 /* --------------------------------------------------------------------------
+   Cadastro em etapas: progresso, código de 6 dígitos, conclusão
+   -------------------------------------------------------------------------- */
+.ax-steps {
+  display: flex;
+  align-items: flex-start;
+  margin: 0 0 28px;
+  padding: 0;
+  list-style: none;
+}
+.ax-step {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+/* Linha que liga uma etapa à próxima */
+.ax-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  top: 16px;
+  left: calc(50% + 20px);
+  right: calc(-50% + 20px);
+  height: 2px;
+  border-radius: 2px;
+  background: var(--ax-line);
+}
+.ax-step--feito:not(:last-child)::after {
+  background: var(--ax-violet);
+}
+.ax-step__bola {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: 2px solid var(--ax-line);
+  border-radius: 999px;
+  background: #fff;
+  color: #8a8fa8;
+  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+}
+.ax-step--feito .ax-step__bola {
+  border-color: var(--ax-violet);
+  background: #f3edff;
+  color: var(--ax-violet-deep);
+}
+.ax-step--atual .ax-step__bola {
+  border-color: var(--ax-violet);
+  background: var(--ax-violet);
+  color: #fff;
+  box-shadow: 0 0 0 5px rgba(124, 60, 245, 0.16);
+}
+.ax-step__nome {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ax-muted);
+  white-space: nowrap;
+}
+.ax-step--atual .ax-step__nome {
+  color: var(--ax-ink);
+}
+
+.ax-otp {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.ax-otp__caixas {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+.ax-otp__caixa {
+  width: 100%;
+  height: 58px;
+  border: 1.5px solid var(--ax-line);
+  border-radius: 14px;
+  background: #fff;
+  color: var(--ax-ink);
+  font-family: var(--ax-display);
+  font-size: 24px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--ax-violet);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.ax-otp__caixa:focus {
+  outline: none;
+  border-color: var(--ax-violet);
+  box-shadow: 0 0 0 4px rgba(124, 60, 245, 0.16);
+}
+.ax-otp:disabled .ax-otp__caixa {
+  opacity: 0.6;
+}
+
+.ax-celebra {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  margin-bottom: 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f3edff, #e7dcff);
+  color: var(--ax-violet-deep);
+  animation: axAlertIn 0.35s ease-out both;
+}
+.ax-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 22px 0 0;
+  padding: 16px;
+  border: 1px solid var(--ax-line);
+  border-radius: 16px;
+  background: var(--ax-soft);
+  list-style: none;
+}
+.ax-checklist__item {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  column-gap: 10px;
+  align-items: center;
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--ax-ink);
+}
+.ax-checklist__item svg {
+  color: #b07a0a;
+}
+.ax-checklist__item--feito svg {
+  color: #067647;
+}
+.ax-checklist__detalhe {
+  grid-column: 2;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--ax-muted);
+}
+
+@media (max-width: 420px) {
+  .ax-otp__caixas { gap: 6px; }
+  .ax-otp__caixa { height: 50px; font-size: 20px; border-radius: 12px; }
+  .ax-step__nome { font-size: 11px; }
+}
+
+/* --------------------------------------------------------------------------
    Movimento: uma única entrada orquestrada (painel + ilustração)
    -------------------------------------------------------------------------- */
 @keyframes axPanelIn {

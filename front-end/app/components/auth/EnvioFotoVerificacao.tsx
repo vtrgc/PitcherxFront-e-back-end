@@ -12,7 +12,21 @@ import { LIMITE_TENTATIVAS_IDENTIDADE, enviarFotoVerificacaoSemLogin } from "../
  * aguardando aprovação ou reprovada). Usa o e-mail e a senha que a pessoa acabou de digitar;
  * a administração vê a foto em "Análise de identidade" antes de aprovar a conta.
  */
-export default function EnvioFotoVerificacao({ email, senha, introducao }: { email: string; senha: string; introducao?: string }) {
+export default function EnvioFotoVerificacao({
+  email,
+  senha,
+  introducao,
+  onEnviada,
+  onErro,
+}: {
+  email: string;
+  senha: string;
+  introducao?: string;
+  /** Foto aceita pelo servidor (o fluxo do cadastro avança para "aguardando aprovação"). */
+  onEnviada?: (tentativas: number) => void;
+  /** Erro devolvido pela API (o fluxo do cadastro trata "e-mail ainda não confirmado"). */
+  onErro?: (erro: unknown) => void;
+}) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -55,11 +69,14 @@ export default function EnvioFotoVerificacao({ email, senha, introducao }: { ema
     setEnviando(true);
     try {
       const r = await enviarFotoVerificacaoSemLogin(email, senha, arquivo);
-      setEnviada({ tentativas: r?.tentativasIdentidade ?? 1 });
+      const tentativas = r?.tentativasIdentidade ?? 1;
+      setEnviada({ tentativas });
       setArquivo(null);
       if (inputRef.current) inputRef.current.value = "";
+      onEnviada?.(tentativas);
     } catch (e) {
       setErro(mensagemErro(e, "Não foi possível enviar a foto. Tente novamente."));
+      onErro?.(e);
     } finally {
       setEnviando(false);
     }

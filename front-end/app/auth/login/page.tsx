@@ -7,11 +7,13 @@ import { Lock, Mail } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError, NetworkError } from "../../lib/api";
 import { caminhoInternoSeguro } from "../../lib/image";
+import { PARAMETRO_OUTRA_CONTA } from "../../lib/sessaoAba";
+import { etapaPendenteDoErro } from "../../services/usuario.service";
 import AuthShell from "../../components/auth/AuthShell";
 import AuthField from "../../components/auth/AuthField";
 import AuthButton from "../../components/auth/AuthButton";
 import AuthAlert from "../../components/auth/AuthAlert";
-import EnvioFotoVerificacao from "../../components/auth/EnvioFotoVerificacao";
+import FluxoCadastro, { EtapaFluxo } from "../../components/auth/FluxoCadastro";
 
 export default function Login() {
   return (
@@ -29,13 +31,14 @@ function LoginConteudo() {
   const destino = caminhoInternoSeguro(searchParams.get("redirect"));
   const sessaoExpirada = searchParams.get("expirada") === "1";
   const acabouDeCadastrar = searchParams.get("cadastro") === "1";
+  const outraConta = searchParams.get(PARAMETRO_OUTRA_CONTA) === "1";
 
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState("");
-  // Conta inativa aguardando a análise da identidade: oferece o envio (ou reenvio) da foto.
-  const [aguardandoAprovacao, setAguardandoAprovacao] = useState(false);
+  // Conta que parou no meio do cadastro: retoma a etapa que falta (código, foto ou aprovação).
+  const [retomada, setRetomada] = useState<{ etapa: EtapaFluxo; reprovada: boolean } | null>(null);
 
   // Quem já está logado não precisa ver a tela de login.
   useEffect(() => {
@@ -53,23 +56,20 @@ function LoginConteudo() {
     }
 
     setErro("");
-    setAguardandoAprovacao(false);
     setLoading(true);
 
     try {
       const usuario = await login({ emailUsuario: email.trim(), senhaUsuario: senha });
 
       if (!usuario.isActive) {
-        // Conta ainda não verificada (o cadastro cria a conta inativa até o código do
-        // e-mail ser confirmado) ou desativada pelo administrador. A verificação exige o
-        // token, então a sessão continua aberta e a tela de verificação trata os dois casos.
+        // Conta desativada pelo administrador com uma sessão antiga: a tela de verificação explica.
         const query = destino ? `?redirect=${encodeURIComponent(destino)}` : "";
         router.replace(`/auth/verificar-conta${query}`);
         return;
       }
 
       if (usuario.verificado === false) {
-        // Primeiro acesso: o backend pede o código de verificação enviado no cadastro.
+        // Contas antigas, ativadas antes do cadastro em etapas: o código ainda é pedido no 1º acesso.
         const params = new URLSearchParams({ novo: "1" });
         if (destino) params.set("redirect", destino);
         router.replace(`/auth/verificar-conta?${params.toString()}`);
@@ -79,13 +79,16 @@ function LoginConteudo() {
       const admin = usuario.roles?.includes("ADMIN");
       router.replace(admin ? "/admin" : destino || "/feed");
     } catch (error) {
-      if (error instanceof ApiError && error.status === 400 && /ativad/i.test(error.payload?.message ?? "")) {
-        // Conta criada, mas ainda inativa: o backend só libera o login depois que a
-        // administração aprova a identidade (ou reativa a conta).
-        setErro(
-          "Sua conta ainda não foi ativada. A administração está analisando sua identidade — você receberá um e-mail assim que ela for aprovada."
-        );
-        setAguardandoAprovacao(true);
+      // A senha conferiu, mas a conta ainda não está ativa: o backend diz em que etapa do
+      // cadastro ela parou, e a pessoa continua de lá.
+      const pendente = etapaPendenteDoErro(error);
+      if (pendente === "CONTA_DESATIVADA") {
+        setErro("Esta conta está desativada. Fale com um administrador da plataforma.");
+      } else if (pendente) {
+        setRetomada({
+          etapa: pendente === "EMAIL_NAO_VERIFICADO" ? "email" : pendente === "IDENTIDADE_EM_ANALISE" ? "aguardando" : "foto",
+          reprovada: pendente === "IDENTIDADE_REPROVADA",
+        });
       } else if (error instanceof ApiError && (error.status === 400 || error.status === 404 || error.status === 401)) {
         // O backend diferencia "e-mail inexistente" (404) de "senha errada" (400);
         // mostramos a mesma mensagem para não revelar quais e-mails têm conta.
@@ -99,11 +102,29 @@ function LoginConteudo() {
     }
   }
 
+  if (retomada) {
+    return (
+      <AuthShell>
+        <FluxoCadastro
+          email={email.trim().toLowerCase()}
+          senha={senha}
+          etapaInicial={retomada.etapa}
+          fotoReprovada={retomada.reprovada}
+          retomada
+        />
+      </AuthShell>
+    );
+  }
+
   return (
     <AuthShell>
       <div className="ax-form">
-        <h1 className="ax-title">Bem-vindo de volta!</h1>
-        <p className="ax-lead">Entre na sua conta e continue acompanhando suas ideias e conexões.</p>
+        <h1 className="ax-title">{outraConta ? "Entrar com outra conta" : "Bem-vindo de volta!"}</h1>
+        <p className="ax-lead">
+          {outraConta
+            ? "Esta aba terá a própria sessão: as outras abas continuam na conta em que estão."
+            : "Entre na sua conta e continue acompanhando suas ideias e conexões."}
+        </p>
 
         {/* noValidate: validação própria, com mensagens em português */}
         <form
@@ -119,8 +140,7 @@ function LoginConteudo() {
           )}
           {acabouDeCadastrar && !erro && (
             <AuthAlert variant="success">
-              Conta criada! Ela será ativada assim que a administração aprovar sua identidade (você recebe um e-mail). Guarde o
-              código de verificação que enviamos: ele será pedido no primeiro acesso.
+              Cadastro enviado! Sua conta será ativada assim que a administração aprovar a sua foto — você recebe um e-mail.
             </AuthAlert>
           )}
           {erro && <AuthAlert>{erro}</AuthAlert>}
@@ -162,14 +182,6 @@ function LoginConteudo() {
             Entrar
           </AuthButton>
         </form>
-
-        {aguardandoAprovacao && (
-          <EnvioFotoVerificacao
-            email={email}
-            senha={senha}
-            introducao="Ainda não enviou a foto de verificação, ou ela foi reprovada? Envie uma nova aqui."
-          />
-        )}
 
         <p className="ax-switch">
           Ainda não tem uma conta?{" "}
