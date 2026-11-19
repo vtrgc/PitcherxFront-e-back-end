@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { House, Compass, Briefcase, User, ShieldCheck, Users, FileText, Menu, X, LogOut, Bell, MessageCircle } from "lucide-react";
+import { House, Compass, Briefcase, User, ShieldCheck, Users, FileText, Menu, X, LogOut, Bell, MessageCircle, UserPlus } from "lucide-react";
+import { PARAMETRO_OUTRA_CONTA } from "../lib/sessaoAba";
 import { useAuth } from "../context/AuthContext";
 import { useNotificacoes } from "../context/NotificacoesContext";
 import { useMensagensNaoLidas } from "../context/MensagensContext";
@@ -95,6 +96,18 @@ export default function MobileNav() {
                 );
               })}
               <li className="col-span-2 border-t border-ink-100 pt-1">
+                <a
+                  href={`/auth/login?${PARAMETRO_OUTRA_CONTA}=1`}
+                  target="_blank"
+                  rel="noopener"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-[13.5px] font-semibold text-ink-700 hover:bg-ink-50"
+                >
+                  <UserPlus size={17} aria-hidden="true" />
+                  Entrar com outra conta
+                  <span className="sr-only"> (abre em uma nova aba)</span>
+                </a>
+              </li>
+              <li className="col-span-2">
                 <button
                   type="button"
                   onClick={() => logout()}

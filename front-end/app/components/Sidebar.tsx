@@ -3,7 +3,8 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { LogOut, UserPlus } from "lucide-react";
+import { PARAMETRO_OUTRA_CONTA } from "../lib/sessaoAba";
 import { useAuth } from "../context/AuthContext";
 import { useNotificacoes } from "../context/NotificacoesContext";
 import { useMensagensNaoLidas } from "../context/MensagensContext";
@@ -88,6 +89,16 @@ export default function Sidebar() {
             <LogOut size={15} aria-hidden="true" />
           </button>
         </div>
+        {/* Cada aba tem a própria sessão: a nova aba abre o login sem herdar esta conta. */}
+        <a
+          href={`/auth/login?${PARAMETRO_OUTRA_CONTA}=1`}
+          target="_blank"
+          rel="noopener"
+          className="mt-0.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] font-medium text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-900"
+        >
+          <UserPlus size={14} aria-hidden="true" /> Entrar com outra conta
+          <span className="sr-only"> (abre em uma nova aba)</span>
+        </a>
       </div>
     </aside>
   );
