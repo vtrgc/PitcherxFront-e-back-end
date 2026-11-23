@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -167,23 +168,18 @@ export default function ProjetosPage() {
 
   return (
     <PageShell area="usuario">
-      <div className="pb-5 mb-1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={cls.eyebrow}>Construir</p>
-          <h1 className={cls.h1}>Projetos</h1>
-          <p className={`${cls.texto} mt-1.5 max-w-md`}>Publique projetos e encontre profissionais para colocá-los em prática.</p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setMostrarForm((v) => !v)}
-          aria-expanded={mostrarForm}
-          className={`${cls.btnPrimario} !text-[13px]`}
-        >
-          <Plus size={15} aria-hidden="true" />
-          Novo projeto
-        </button>
-      </div>
+      <CabecalhoPagina
+        icone={Briefcase}
+        rotulo="Construir"
+        titulo="Projetos"
+        descricao="Publique projetos e encontre profissionais para colocá-los em prática."
+        acoes={
+          <button type="button" onClick={() => setMostrarForm((v) => !v)} aria-expanded={mostrarForm} className={estiloCabecalho.botao}>
+            <Plus size={15} aria-hidden="true" />
+            Novo projeto
+          </button>
+        }
+      />
 
       {mostrarForm && (
         <section className={cls.composer} aria-labelledby="titulo-novo-projeto">
@@ -318,7 +314,7 @@ export default function ProjetosPage() {
                 <ResumoFinanceiroMini ficha={projeto.ficha} className="mt-3" />
                 <div className="text-[0.8125rem] text-ink-500 mt-4 flex items-center gap-1.5">
                   <Calendar size={13} aria-hidden="true" />
-                  {projeto.dataInicioProjeto} — {projeto.dataFimProjeto}
+                  {projeto.dataInicioProjeto} até {projeto.dataFimProjeto}
                 </div>
                 <div className="border-t border-ink-100 mt-auto flex items-center justify-between pt-3.5 text-[13.5px] font-semibold text-brand-700">
                   Ver detalhes

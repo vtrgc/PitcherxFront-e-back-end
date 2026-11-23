@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -82,13 +83,13 @@ function Termos() {
   const lista = itens[abaAtiva];
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
-      <div>
-        <p className={cls.eyebrow}>
-          <ScrollText size={14} aria-hidden="true" /> Regras da comunidade
-        </p>
-        <h1 className={cls.h1}>Termos do PitcherX</h1>
-      </div>
+    <div className="w-full space-y-5">
+      <CabecalhoPagina
+        icone={ScrollText}
+        rotulo="Regras da comunidade"
+        titulo="Termos do PitcherX"
+        descricao="As regras para publicar conteúdo e para participar de projetos."
+      />
 
       <div role="tablist" aria-label="Tipo de termo" className="flex gap-2">
         {(

@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Flag, Loader2, Scale } from "lucide-react";
 
@@ -86,14 +87,12 @@ export default function MinhasDenunciasPage() {
 
   return (
     <PageShell>
-      <div className="pb-5 mb-1">
-        <p className={cls.eyebrow}>Segurança</p>
-        <h1 className={cls.h1}>Minhas denúncias</h1>
-        <p className={`${cls.texto} mt-1.5 max-w-xl`}>
-          Acompanhe as denúncias que você enviou. Sua identidade é sigilosa para quem foi denunciado. Quando uma denúncia é
-          aceita, é possível pedir uma apelação (revisão) uma única vez.
-        </p>
-      </div>
+      <CabecalhoPagina
+        icone={Flag}
+        rotulo="Segurança"
+        titulo="Minhas denúncias"
+        descricao="Acompanhe as denúncias que você enviou. Sua identidade é sigilosa para quem foi denunciado. Quando uma denúncia é aceita, é possível pedir uma apelação (revisão) uma única vez."
+      />
 
       <SearchBar value={busca} onChange={setBusca} onRefresh={carregar} loading={loading} placeholder="Pesquisar por motivo ou detalhe..." />
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtrar por situação">

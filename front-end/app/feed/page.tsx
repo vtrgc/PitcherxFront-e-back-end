@@ -1,7 +1,8 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Sparkles } from "lucide-react";
 
 import PageShell from "../components/PageShell";
 import SearchBar from "../components/SearchBar";
@@ -68,10 +69,12 @@ export default function FeedPage() {
 
   return (
     <PageShell area="usuario">
-      <div className="pb-5 mb-1">
-        <p className={cls.eyebrow}>O feed</p>
-        <h1 className={cls.h1}>O que estão lançando agora</h1>
-      </div>
+      <CabecalhoPagina
+        icone={Sparkles}
+        rotulo="O feed"
+        titulo="O que estão lançando agora"
+        descricao="Ideias, projetos e novidades da comunidade PitcherX."
+      />
 
       <SearchBar
         value={busca}

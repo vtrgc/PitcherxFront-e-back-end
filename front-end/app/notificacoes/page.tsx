@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Bell, CheckCheck, Loader2, RefreshCw, Users } from "lucide-react";
@@ -146,28 +147,29 @@ export default function NotificacoesPage() {
 
   return (
     <PageShell>
-      <div className="mx-auto w-full max-w-3xl space-y-5">
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div>
-            <p className={cls.eyebrow}>
-              <Bell size={14} aria-hidden="true" /> Fique por dentro
-            </p>
-            <h1 className={cls.h1}>Notificações</h1>
-            <p className={`${cls.textoSuave} mt-1`} aria-live="polite">
+      <div className="w-full space-y-5">
+        <CabecalhoPagina
+          icone={Bell}
+          rotulo="Fique por dentro"
+          titulo="Notificações"
+          descricao={
+            <span aria-live="polite">
               {totalNaoLidas > 0 ? `${totalNaoLidas} não lida${totalNaoLidas === 1 ? "" : "s"}` : "Tudo em dia"}
-            </p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <button type="button" onClick={() => buscar(0)} disabled={carregando} className={cls.btnContorno} aria-label="Atualizar notificações">
-              {carregando ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
-              <span className="hidden sm:inline">Atualizar</span>
-            </button>
-            <button type="button" onClick={marcarTodas} disabled={marcandoTodas || totalNaoLidas === 0} className={cls.btnPrimario}>
-              {marcandoTodas ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={15} aria-hidden="true" />}
-              Marcar todas como lidas
-            </button>
-          </div>
-        </div>
+            </span>
+          }
+          acoes={
+            <>
+              <button type="button" onClick={() => buscar(0)} disabled={carregando} className={estiloCabecalho.botaoContorno} aria-label="Atualizar notificações">
+                {carregando ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={15} aria-hidden="true" />}
+                <span className="hidden sm:inline">Atualizar</span>
+              </button>
+              <button type="button" onClick={marcarTodas} disabled={marcandoTodas || totalNaoLidas === 0} className={estiloCabecalho.botao}>
+                {marcandoTodas ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <CheckCheck size={15} aria-hidden="true" />}
+                Marcar todas como lidas
+              </button>
+            </>
+          }
+        />
 
         {!!pendentes && pendentes > 0 && (
           <Link

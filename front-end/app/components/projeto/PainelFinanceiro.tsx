@@ -89,7 +89,7 @@ export default function PainelFinanceiro({
                 <p className="mt-2 text-[12.5px] text-ink-500">
                   {r.metaAtingida
                     ? "Meta atingida."
-                    : `${moeda(r.captado ?? 0)} de ${moeda(r.meta ?? 0)} — faltam ${moeda(r.restante ?? 0)}.`}
+                    : `${moeda(r.captado ?? 0)} de ${moeda(r.meta ?? 0)}, faltam ${moeda(r.restante ?? 0)}.`}
                 </p>
               </div>
             ) : (

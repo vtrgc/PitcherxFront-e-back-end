@@ -140,7 +140,7 @@ function LoginConteudo() {
           )}
           {acabouDeCadastrar && !erro && (
             <AuthAlert variant="success">
-              Cadastro enviado! Sua conta será ativada assim que a administração aprovar a sua foto — você recebe um e-mail.
+              Cadastro enviado! Sua conta será ativada assim que a administração aprovar a sua foto. Você recebe um e-mail.
             </AuthAlert>
           )}
           {erro && <AuthAlert>{erro}</AuthAlert>}

@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { Check, FileCheck2, Loader2, RefreshCw, Upload, X } from "lucide-react";
@@ -173,19 +174,17 @@ export default function AdminIdentidadesPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={cls.eyebrow}>Administração</p>
-          <h1 className={cls.h1}>Análise de identidade</h1>
-          <p className={`${cls.texto} mt-1.5 max-w-2xl`}>
-            Contas novas ficam inativas até a identidade ser aprovada. Confira o comprovante e aprove (ativa a conta) ou reprove com
-            justificativa (o usuário pode reenviar até 5 vezes).
-          </p>
-        </div>
-        <button type="button" onClick={carregar} disabled={loading} className={`${cls.btnContorno} !text-[13px]`}>
-          <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Atualizar
-        </button>
-      </div>
+      <CabecalhoPagina
+        icone={FileCheck2}
+        rotulo="Administração"
+        titulo="Análise de identidade"
+        descricao="Contas novas ficam inativas até a identidade ser aprovada. Confira o comprovante e aprove (ativa a conta) ou reprove com justificativa (o usuário pode reenviar até 5 vezes)."
+        acoes={
+          <button type="button" onClick={carregar} disabled={loading} className={estiloCabecalho.botaoContorno}>
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Atualizar
+          </button>
+        }
+      />
 
       <div className={`${cls.card} flex flex-wrap items-center gap-3 p-3`}>
         <label htmlFor="busca-identidades" className="sr-only">

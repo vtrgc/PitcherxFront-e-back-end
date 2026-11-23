@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../components/ui/CabecalhoPagina";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
@@ -206,32 +207,33 @@ function ContratosPageContent() {
 
   return (
     <PageShell>
-      <div className="pb-5 mb-1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={cls.eyebrow}>Formalize</p>
-          <h1 className={cls.h1}>Contratos</h1>
-          <p className={`${cls.texto} mt-1.5 max-w-md`}>
-            {isAdmin
-              ? "Todos os contratos da plataforma."
-              : "Contratos que formalizam propostas e registram a autoria dos projetos. Você vê os contratos dos projetos em que é parte e daqueles para os quais enviou proposta."}
-          </p>
-        </div>
-
-        {podeCriar && !loading && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditando(null);
-              setMostrarForm((v) => !v);
-            }}
-            aria-expanded={mostrarForm && !editando}
-            className={`${cls.btnPrimario} !text-[13px]`}
-          >
-            <Plus size={15} aria-hidden="true" />
-            Novo contrato
-          </button>
-        )}
-      </div>
+      <CabecalhoPagina
+        icone={FileSignature}
+        rotulo="Formalize"
+        titulo="Contratos"
+        descricao={
+          isAdmin
+            ? "Todos os contratos da plataforma."
+            : "Contratos que formalizam propostas e registram a autoria dos projetos. Você vê os contratos dos projetos em que é parte e daqueles para os quais enviou proposta."
+        }
+        acoes={
+          podeCriar &&
+          !loading && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditando(null);
+                setMostrarForm((v) => !v);
+              }}
+              aria-expanded={mostrarForm && !editando}
+              className={estiloCabecalho.botao}
+            >
+              <Plus size={15} aria-hidden="true" />
+              Novo contrato
+            </button>
+          )
+        }
+      />
 
       {mostrarForm && (
         <section className={cls.composer} aria-labelledby="titulo-form-contrato">
@@ -323,7 +325,7 @@ function ContratosPageContent() {
                 <h3 className="font-display mt-3 text-[15.5px] font-bold text-ink-900 break-words">{contrato.tituloContrato}</h3>
                 <p className={`${cls.texto} mt-1.5 line-clamp-3 break-words`}>{contrato.descricaoContrato}</p>
                 <p className="text-[0.8125rem] text-ink-500 mt-3">
-                  {formatarDataHora(contrato.dataInicioContrato)} — {formatarDataHora(contrato.dataFimContrato)}
+                  {formatarDataHora(contrato.dataInicioContrato)} até {formatarDataHora(contrato.dataFimContrato)}
                 </p>
 
                 <Link

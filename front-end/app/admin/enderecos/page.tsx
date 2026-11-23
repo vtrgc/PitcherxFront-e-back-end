@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Home, Pencil, Trash2, Plus } from "lucide-react";
 
@@ -99,20 +100,17 @@ export default function AdminEnderecosPage() {
 
   return (
     <>
-      <div className={`${cls.card} flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5`}>
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-            <Home size={19} aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="font-display text-[17px] font-bold text-ink-900">Endereços</h1>
-            <p className="text-[0.8125rem] text-ink-500 mt-0.5">Endereços cadastrados vinculados a cada usuário.</p>
-          </div>
-        </div>
-        <button type="button" onClick={() => setCriando(true)} className={cls.btnPrimario}>
-          <Plus size={16} aria-hidden="true" /> Cadastrar
-        </button>
-      </div>
+      <CabecalhoPagina
+        icone={Home}
+        rotulo="Administração"
+        titulo="Endereços"
+        descricao="Endereços cadastrados vinculados a cada usuário."
+        acoes={
+          <button type="button" onClick={() => setCriando(true)} className={estiloCabecalho.botao}>
+            <Plus size={16} aria-hidden="true" /> Cadastrar
+          </button>
+        }
+      />
 
       <CampoBusca valor={busca} onChange={setBusca} placeholder="Buscar por rua, bairro, CEP ou usuário">
         <select aria-label="Filtrar por UF" value={filtroUf} onChange={(e) => setFiltroUf(e.target.value)} className={`${cls.input} !w-auto !py-2.5 !bg-white`}>
@@ -145,7 +143,7 @@ export default function AdminEnderecosPage() {
                 <div className="min-w-0">
                   <h3 className="font-display text-[14.5px] font-semibold text-ink-900 break-words">
                     {endereco.logradouro}, {endereco.numeroCasa}
-                    {endereco.complemento ? ` — ${endereco.complemento}` : ""}
+                    {endereco.complemento ? `, ${endereco.complemento}` : ""}
                   </h3>
                   <p className="text-[0.8125rem] text-ink-500 mt-0.5 break-words">
                     {endereco.bairro} · {endereco.uf} · CEP {formatarCep(endereco.cep)} ·{" "}

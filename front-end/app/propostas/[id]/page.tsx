@@ -492,7 +492,7 @@ export default function PropostaDetalhePage() {
                     rodape={
                       cp.dataDecisao
                         ? `${st === "ACEITA" ? "Aceita" : "Rejeitada"} em ${formatarDataHora(cp.dataDecisao)}${
-                            cp.justificativaDecisao ? ` — “${cp.justificativaDecisao}”` : ""
+                            cp.justificativaDecisao ? `, “${cp.justificativaDecisao}”` : ""
                           }`
                         : undefined
                     }

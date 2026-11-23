@@ -495,7 +495,7 @@ export default function PainelConversa({
             type="button"
             onClick={() => irParaOFim(true)}
             className="mx-surgir absolute bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink-600 shadow-popover transition-colors hover:text-brand-700"
-            aria-label={novasAbaixo ? `${novasAbaixo} mensagens novas — ir para o fim` : "Ir para o fim da conversa"}
+            aria-label={novasAbaixo ? `${novasAbaixo} mensagens novas. Ir para o fim` : "Ir para o fim da conversa"}
           >
             <ChevronDown size={22} aria-hidden="true" />
             {novasAbaixo > 0 && (

@@ -467,7 +467,7 @@ export default function ProjetoDetalhePage() {
                 disabled={alternandoSeguir}
                 aria-pressed={seguindo}
                 className={BOTAO_HERO}
-                title="Seguir: o backend alterna entre seguir e deixar de seguir"
+                title={seguindo ? "Deixar de seguir" : "Seguir projeto"}
               >
                 {seguindo ? <BellOff size={15} aria-hidden="true" /> : <BellPlus size={15} aria-hidden="true" />}
                 {seguindo ? "Seguindo" : "Seguir"}
@@ -513,7 +513,7 @@ export default function ProjetoDetalhePage() {
       <ModalDenuncia tipo="PROJETO" conteudoId={projeto.idProjeto} aberto={denuncia.modalAberto} onFechar={denuncia.fechar} />
 
       {editando ? (
-        <section aria-labelledby="titulo-editar-projeto" className="mt-8 max-w-2xl">
+        <section aria-labelledby="titulo-editar-projeto" className="mt-8">
           <h2 id="titulo-editar-projeto" className={cls.eyebrow}>
             Editar projeto
           </h2>
@@ -703,7 +703,7 @@ export default function ProjetoDetalhePage() {
           )}
 
           {imagens.length > 0 ? (
-            <div className="mt-4 max-w-3xl">
+            <div className="mt-4">
               <GaleriaImagens imagens={imagens} titulo={projeto.nomeProjeto} />
             </div>
           ) : (
@@ -761,7 +761,7 @@ export default function ProjetoDetalhePage() {
                   <div className="min-w-0">
                     <h3 className="font-display text-[14.5px] font-semibold text-ink-900 break-words">{contrato.tituloContrato}</h3>
                     <p className="text-[0.8125rem] text-ink-500 mt-0.5">
-                      {formatarDataHora(contrato.dataInicioContrato)} — {formatarDataHora(contrato.dataFimContrato)}
+                      {formatarDataHora(contrato.dataInicioContrato)} até {formatarDataHora(contrato.dataFimContrato)}
                     </p>
                   </div>
                   <span className="flex shrink-0 flex-wrap gap-1.5">

@@ -5,6 +5,7 @@ import { Loader2, Pencil, Plus, Save, Trash2, X, type LucideIcon } from "lucide-
 
 import EmptyState from "../EmptyState";
 import Alerta from "../ui/Alerta";
+import CabecalhoPagina, { estiloCabecalho } from "../ui/CabecalhoPagina";
 import CampoBusca from "../ui/CampoBusca";
 import Modal from "../ui/Modal";
 import Paginacao from "../ui/Paginacao";
@@ -254,22 +255,19 @@ export default function CrudAdmin<T, F extends Record<string, string>>(props: Pr
 
   return (
     <>
-      <div className={`${cls.card} flex flex-wrap items-center justify-between gap-3 p-4 sm:p-5`}>
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-            <Icone size={19} aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="font-display text-[17px] font-bold text-ink-900">{titulo}</h1>
-            <div className="mt-0.5 text-[0.8125rem] text-ink-500">{descricao}</div>
-          </div>
-        </div>
-        {podeEscrever && (
-          <button type="button" onClick={() => abrir()} className={cls.btnPrimario}>
-            <Plus size={16} aria-hidden="true" /> Cadastrar
-          </button>
-        )}
-      </div>
+      <CabecalhoPagina
+        icone={Icone}
+        rotulo="Administração"
+        titulo={titulo}
+        descricao={descricao}
+        acoes={
+          podeEscrever && (
+            <button type="button" onClick={() => abrir()} className={estiloCabecalho.botao}>
+              <Plus size={16} aria-hidden="true" /> Cadastrar
+            </button>
+          )
+        }
+      />
 
       {!podeEscrever && avisoSomenteLeitura && <Alerta variante="info">{avisoSomenteLeitura}</Alerta>}
 

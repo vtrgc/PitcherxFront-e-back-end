@@ -1,5 +1,7 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../components/ui/CabecalhoPagina";
+import { LayoutDashboard } from "lucide-react";
 import { useMemo } from "react";
 import Link from "next/link";
 import {
@@ -35,7 +37,6 @@ import StatCard from "../components/admin/StatCard";
 import PendenciasModeracao from "../components/admin/PendenciasModeracao";
 import SectionCard from "../components/admin/SectionCard";
 import BarChart from "../components/admin/BarChart";
-import InfoNote from "../components/admin/InfoNote";
 import EmptyState from "../components/EmptyState";
 import { Skeleton } from "../components/Skeleton";
 
@@ -164,29 +165,18 @@ export default function AdminDashboard() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ink-100 bg-white p-4 transition-[box-shadow,border-color,transform] duration-200 sm:p-5">
-        <div>
-          <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.1em] text-ink-500">
-            Bastidores
-          </p>
-          <h1 className="font-display mt-2 text-[1.75rem] font-extrabold leading-[1.2] tracking-[-0.02em] text-ink-900">
-            Dashboard
-          </h1>
-          <p className="mt-1.5 max-w-md text-[0.9375rem] leading-[1.65] text-ink-700">
-            Visão geral, em tempo real, do que está acontecendo no PitcherX.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={recarregar}
-          disabled={carregando}
-          className="inline-flex items-center justify-center gap-[0.45rem] rounded-[0.625rem] bg-ink-100 px-[1.15rem] py-[0.625rem] text-sm font-semibold leading-none text-ink-900 transition-all hover:bg-ink-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          <RefreshCw size={15} className={carregando ? "animate-spin" : ""} />
-          Atualizar
-        </button>
-      </div>
+      <CabecalhoPagina
+        icone={LayoutDashboard}
+        rotulo="Bastidores"
+        titulo="Dashboard"
+        descricao="Visão geral, em tempo real, do que está acontecendo no PitcherX."
+        acoes={
+          <button type="button" onClick={recarregar} disabled={carregando} className={estiloCabecalho.botaoContorno}>
+            <RefreshCw size={15} className={carregando ? "animate-spin" : ""} aria-hidden="true" />
+            Atualizar
+          </button>
+        }
+      />
 
       {erro && !carregando && (
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
@@ -280,10 +270,6 @@ export default function AdminDashboard() {
             ) : (
               <BarChart data={projetosPorMesInicio} color="#F5127D" />
             )}
-            <InfoNote>
-              O backend não registra a data de criação do projeto — este gráfico usa a data de início que cada
-              projeto já informa.
-            </InfoNote>
           </SectionCard>
 
           <SectionCard icon={Users} title="Usuários por perfil" subtitle="Distribuição atual de roles cadastradas">
@@ -294,10 +280,6 @@ export default function AdminDashboard() {
             ) : (
               <BarChart data={usuariosPorRoleChart} color="#6B21E0" />
             )}
-            <InfoNote>
-              O backend não expõe a data de cadastro do usuário, então não é possível montar um gráfico de
-              crescimento ao longo do tempo. Aqui mostramos a distribuição atual por perfil.
-            </InfoNote>
           </SectionCard>
 
           <SectionCard icon={MessageSquare} title="Postagens com mais comentários" subtitle="Top 5, por interação real">
@@ -357,7 +339,7 @@ export default function AdminDashboard() {
             {carregando ? (
               <ListaSkeleton />
             ) : usuariosAtencao.length === 0 ? (
-              <p className="text-[13px] text-ink-400">Nenhum usuário inativo — tudo certo por aqui.</p>
+              <p className="text-[13px] text-ink-400">Nenhum usuário inativo. Tudo certo por aqui.</p>
             ) : (
               <ul className="space-y-1">
                 {usuariosAtencao.map((u) => (

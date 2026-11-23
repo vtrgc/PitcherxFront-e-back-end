@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../components/ui/CabecalhoPagina";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -261,26 +262,26 @@ function PropostasConteudo() {
 
   return (
     <PageShell area="usuario">
-      <div className="pb-5 mb-1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={cls.eyebrow}>Negocie</p>
-          <h1 className={cls.h1}>Propostas</h1>
-          <p className={`${cls.texto} mt-1.5 max-w-md`}>Envie propostas a projetos, responda as que seus projetos recebem e acompanhe as contrapropostas.</p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => {
-            setEditando(null);
-            setMostrarForm((v) => !v);
-          }}
-          aria-expanded={mostrarForm && !editando}
-          className={`${cls.btnPrimario} !text-[13px]`}
-        >
-          <Plus size={15} aria-hidden="true" />
-          Nova proposta
-        </button>
-      </div>
+      <CabecalhoPagina
+        icone={HandCoins}
+        rotulo="Negocie"
+        titulo="Propostas"
+        descricao="Envie propostas a projetos, responda as que seus projetos recebem e acompanhe as contrapropostas."
+        acoes={
+          <button
+            type="button"
+            onClick={() => {
+              setEditando(null);
+              setMostrarForm((v) => !v);
+            }}
+            aria-expanded={mostrarForm && !editando}
+            className={estiloCabecalho.botao}
+          >
+            <Plus size={15} aria-hidden="true" />
+            Nova proposta
+          </button>
+        }
+      />
 
       {mostrarForm && (
         <section className={cls.composer} aria-labelledby="titulo-form-proposta">

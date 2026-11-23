@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -77,19 +78,19 @@ function Conexoes() {
     : {};
 
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-5">
+    <div className="w-full space-y-5">
       {!proprio && (
         <Link href={`/perfil/${alvoId}`} className="inline-flex items-center gap-1.5 text-[0.8125rem] font-medium text-brand-700 hover:underline">
           <ArrowLeft size={15} aria-hidden="true" /> Voltar ao perfil
         </Link>
       )}
 
-      <div>
-        <p className={cls.eyebrow}>
-          <Users size={14} aria-hidden="true" /> Rede
-        </p>
-        <h1 className={cls.h1}>{proprio ? "Minhas conexões" : `Conexões de ${alvo?.nomeUsuario ?? "…"}`}</h1>
-      </div>
+      <CabecalhoPagina
+        icone={Users}
+        rotulo="Rede"
+        titulo={proprio ? "Minhas conexões" : `Conexões de ${alvo?.nomeUsuario ?? "…"}`}
+        descricao={proprio ? "Quem você segue, quem segue você e as solicitações de conexão." : undefined}
+      />
 
       <div role="tablist" aria-label="Tipo de conexão" className="flex gap-1 overflow-x-auto border-b border-ink-100">
         {abasDisponiveis.map((a) => {

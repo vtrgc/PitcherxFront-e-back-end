@@ -408,7 +408,7 @@ export default function PostCard({ post, onUpdate, onExcluido, comentariosAberto
             </p>
             <SeletorVideos arquivos={novosVideos} onChange={setNovosVideos} desabilitado={salvando} />
           </div>
-          <p className="text-[12px] text-ink-400">Ao salvar, a data da publicação passa a ser a de hoje (regra da API).</p>
+          <p className="text-[12px] text-ink-400">Ao salvar, a data da publicação passa a ser a de hoje.</p>
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={salvando} className={cls.btnPrimario}>
               {salvando ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}

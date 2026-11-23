@@ -7,6 +7,9 @@ export const cls = {
   input:
     "w-full rounded-[0.625rem] border-[1.5px] border-ink-200 bg-ink-25 px-[0.9rem] py-[0.7rem] text-[0.9375rem] text-ink-900 outline-none transition-colors placeholder:text-ink-400 focus:border-brand-500 focus:bg-white focus:shadow-[0_0_0_3px_rgba(124,60,245,0.12)] disabled:bg-ink-50 disabled:text-ink-400 disabled:cursor-not-allowed aria-[invalid=true]:border-red-400",
   label: "mb-[0.4rem] block text-[0.8125rem] font-semibold text-ink-700",
+  /** Campo de escrever (publicação, comentários, respostas): borda roxa e brilho ao focar. */
+  campo:
+    "w-full rounded-xl border-[1.5px] border-ink-100 bg-ink-25 px-4 text-ink-900 outline-none transition-[border-color,background-color,box-shadow] placeholder:text-ink-400 hover:border-ink-200 focus:border-brand-500 focus:bg-white focus:shadow-[0_0_0_4px_rgba(124,60,245,0.12)] disabled:opacity-60",
   btnBase:
     "inline-flex items-center justify-center gap-[0.45rem] rounded-[0.625rem] px-[1.15rem] py-[0.625rem] text-sm font-semibold leading-none whitespace-nowrap transition-all cursor-pointer active:scale-[0.97] disabled:opacity-55 disabled:cursor-not-allowed",
   btnPrimario:

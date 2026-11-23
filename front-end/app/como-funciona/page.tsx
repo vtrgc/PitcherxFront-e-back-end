@@ -3,7 +3,7 @@ import "../components/como-funciona/como-funciona.css";
 import { Chamado, Faixa, Ferramentas, Hero, Papeis, Perguntas, Rodape, Passos } from "../components/como-funciona/Secoes";
 
 export const metadata: Metadata = {
-  title: "Como funciona — PitcherX",
+  title: "PitcherX. Como funciona",
   description:
     "Transforme uma ideia em projeto, publique para a comunidade e monte a equipe que vai construí-la com você. Veja como o PitcherX funciona.",
 };

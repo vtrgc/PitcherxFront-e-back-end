@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search, Power, Trash2, ShieldCheck, UserPlus, Loader2, ExternalLink, X } from "lucide-react";
@@ -120,7 +121,7 @@ export default function AdminUsuariosPage() {
 
   async function adicionarRole() {
     if (!gerenciando || !roleNova) return;
-    const irreversivel = "O servidor não possui endpoint para remover perfis: esta ação não pode ser desfeita pela interface.";
+    const irreversivel = "Esta ação não pode ser desfeita.";
     const mensagem =
       roleNova === "ADMIN"
         ? `Conceder acesso de ADMINISTRADOR a "${gerenciando.nomeUsuario}"? ${irreversivel}`
@@ -160,25 +161,23 @@ export default function AdminUsuariosPage() {
 
   return (
     <>
-      <div className={`${cls.card} p-4 sm:p-5`}>
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-            <ShieldCheck size={19} aria-hidden="true" />
-          </div>
-          <div>
-            <h1 className="font-display text-[17px] font-bold text-ink-900">Usuários</h1>
-            <p className="text-[0.8125rem] text-ink-500 mt-0.5">
-              {usuarios.length} usuário{usuarios.length === 1 ? "" : "s"} cadastrado{usuarios.length === 1 ? "" : "s"}. Nome,
-              e-mail e telefone são editados pelo próprio usuário; aqui o administrador gerencia status, perfis e nível de conta.
-              Contas novas ficam inativas até a identidade ser aprovada em{" "}
-              <Link href="/admin/identidades" className="font-semibold text-brand-700 hover:underline">
-                Análise de identidade
-              </Link>
-              .
-            </p>
-          </div>
-        </div>
-      </div>
+      <CabecalhoPagina
+        icone={ShieldCheck}
+        rotulo="Administração"
+        titulo="Usuários"
+        descricao={
+          <>
+            Nome, e-mail e telefone são editados pelo próprio usuário; aqui o administrador gerencia status, perfis e nível de conta.
+            Contas novas ficam inativas até a identidade ser aprovada em{" "}
+            <Link href="/admin/identidades">Análise de identidade</Link>.
+          </>
+        }
+        selos={
+          <span className={estiloCabecalho.selo}>
+            {usuarios.length} usuário{usuarios.length === 1 ? "" : "s"}
+          </span>
+        }
+      />
 
       {gerenciando && (
         <section className={`${cls.card} p-5 sm:p-6`} aria-labelledby="titulo-perfis">
@@ -187,10 +186,6 @@ export default function AdminUsuariosPage() {
               <h2 id="titulo-perfis" className={cls.h2}>
                 Perfis e nível de {gerenciando.nomeUsuario}
               </h2>
-              <p className={`${cls.textoSuave} mt-1`}>
-                O backend apenas <strong>adiciona</strong> perfis (POST /usuario/alterar-role); não há como remover um perfil
-                já concedido.
-              </p>
             </div>
             <button type="button" onClick={() => setGerenciando(null)} className={cls.btnIcone} aria-label="Fechar">
               <X size={16} />

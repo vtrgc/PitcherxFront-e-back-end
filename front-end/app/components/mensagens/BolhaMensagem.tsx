@@ -392,7 +392,7 @@ function BolhaMensagem({
                 title={
                   reacoes
                     .map((r) => `${r.emoji} ${r.minha ? (r.quantidade > 1 ? "você e mais 1" : "você") : primeiroNome(participante.nomeUsuario)}`)
-                    .join(" · ") + (m.reacoes?.some((r) => r.minha) ? " — clique para remover a sua" : "")
+                    .join(" · ") + (m.reacoes?.some((r) => r.minha) ? ". Clique para remover a sua" : "")
                 }
                 className="flex items-center gap-0.5 rounded-full border border-ink-100 bg-white px-1.5 py-0.5 text-[14px] leading-none shadow-sm transition-transform hover:scale-105"
               >

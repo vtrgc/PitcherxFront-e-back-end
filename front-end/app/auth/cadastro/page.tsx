@@ -112,7 +112,7 @@ export default function Cadastro() {
               <Link href="/auth/login" className="font-semibold underline">
                 entre com ela
               </Link>{" "}
-              para continuar de onde parou — ou{" "}
+              para continuar de onde parou, ou{" "}
               <Link href="/auth/esqueci-senha" className="font-semibold underline">
                 recupere a senha
               </Link>

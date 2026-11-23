@@ -14,7 +14,7 @@ export default function GaleriaVideos({ videos, titulo, className = "" }: { vide
           preload="metadata"
           playsInline
           className="aspect-video w-full rounded-xl border border-ink-100 bg-void object-contain"
-          aria-label={`${titulo} — vídeo ${i + 1} de ${urls.length}`}
+          aria-label={`${titulo}, vídeo ${i + 1} de ${urls.length}`}
         />
       ))}
     </div>

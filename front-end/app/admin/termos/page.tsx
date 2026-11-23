@@ -25,7 +25,7 @@ export default function AdminTermosPage() {
 
   const titulos = useMemo(() => new Map(contratos.map((c) => [c.idContrato, c.tituloContrato])), [contratos]);
   const opcoesContrato = useMemo(
-    () => contratos.map((c) => ({ valor: String(c.idContrato), rotulo: `#${c.idContrato} — ${c.tituloContrato}` })),
+    () => contratos.map((c) => ({ valor: String(c.idContrato), rotulo: `#${c.idContrato}. ${c.tituloContrato}` })),
     [contratos]
   );
 

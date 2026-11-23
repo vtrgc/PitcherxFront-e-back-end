@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
 import { useMemo, useState } from "react";
 import { Activity, MessageSquare, ThumbsUp, Link2, HandCoins, FileSignature, Trash2, RefreshCw, AlertTriangle } from "lucide-react";
 
@@ -14,7 +15,6 @@ import { excluirComentarioComRespostas } from "../../services/comentario.service
 import StatCard from "../../components/admin/StatCard";
 import SectionCard from "../../components/admin/SectionCard";
 import BarChart from "../../components/admin/BarChart";
-import InfoNote from "../../components/admin/InfoNote";
 import EmptyState from "../../components/EmptyState";
 import { Skeleton } from "../../components/Skeleton";
 
@@ -81,27 +81,18 @@ export default function AdminInteracoesPage() {
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-ink-100 bg-white p-4 transition-[box-shadow,border-color,transform] duration-200 sm:p-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-            <Activity size={19} />
-          </div>
-          <div>
-            <h1 className="font-display text-[17px] font-bold text-ink-900">Interações</h1>
-            <p className="mt-0.5 text-[0.8125rem] text-ink-500">Comentários, curtidas, vínculos, propostas e contratos.</p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          onClick={recarregar}
-          disabled={carregando}
-          className="inline-flex items-center justify-center gap-[0.45rem] rounded-[0.625rem] bg-ink-100 px-[1.15rem] py-[0.625rem] text-sm font-semibold leading-none text-ink-900 transition-all hover:bg-ink-200 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          <RefreshCw size={15} className={carregando ? "animate-spin" : ""} />
-          Atualizar
-        </button>
-      </div>
+      <CabecalhoPagina
+        icone={Activity}
+        rotulo="Administração"
+        titulo="Interações"
+        descricao="Comentários, curtidas, vínculos, propostas e contratos."
+        acoes={
+          <button type="button" onClick={recarregar} disabled={carregando} className={estiloCabecalho.botaoContorno}>
+            <RefreshCw size={15} className={carregando ? "animate-spin" : ""} aria-hidden="true" />
+            Atualizar
+          </button>
+        }
+      />
 
       {erro && !carregando && (
         <div className="flex items-start gap-2.5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
@@ -147,7 +138,7 @@ export default function AdminInteracoesPage() {
         {carregando || conexoes.carregando ? (
           <Skeleton className="h-[168px] w-full rounded-xl" />
         ) : conexoes.indisponivel ? (
-          <EmptyState icon={Link2} title="Indisponível" description="Não foi possível carregar os vínculos a partir da API para montar este gráfico." />
+          <EmptyState icon={Link2} title="Indisponível" description="Não foi possível carregar os vínculos para montar este gráfico." />
         ) : conexoes.itens.length === 0 ? (
           <EmptyState icon={Link2} title="Nenhuma conexão registrada ainda" />
         ) : (
@@ -163,7 +154,7 @@ export default function AdminInteracoesPage() {
           </div>
         ) : vinculosRecentes.length === 0 ? (
           <p className="text-[13px] text-ink-400">
-            {conexoes.indisponivel ? "Não disponível na API." : "Nenhum vínculo registrado ainda."}
+            {conexoes.indisponivel ? "Não disponível no momento." : "Nenhum vínculo registrado ainda."}
           </p>
         ) : (
           <ul className="divide-y divide-ink-100">
@@ -223,7 +214,7 @@ export default function AdminInteracoesPage() {
         )}
       </SectionCard>
 
-      <SectionCard icon={HandCoins} title="Propostas e contratos" subtitle="Totais reais — sem ações de edição, já que essas entidades pertencem ao fluxo de negociação dos usuários">
+      <SectionCard icon={HandCoins} title="Propostas e contratos" subtitle="Totais reais, sem ações de edição, já que essas entidades pertencem ao fluxo de negociação dos usuários">
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="rounded-xl border border-ink-100 bg-ink-25 p-4">
             <p className="text-[11px] font-bold uppercase tracking-wide text-ink-400">Propostas</p>
@@ -236,10 +227,6 @@ export default function AdminInteracoesPage() {
             <p className="mt-0.5 text-[11.5px] text-ink-400">{formatarNumero(contratosAtivos)} ativos no momento</p>
           </div>
         </div>
-        <InfoNote>
-          Propostas não possuem vínculo com projeto ou usuário na API, então não é possível listar &ldquo;quem propôs o quê&rdquo; aqui —
-          apenas o total real cadastrado.
-        </InfoNote>
       </SectionCard>
     </>
   );

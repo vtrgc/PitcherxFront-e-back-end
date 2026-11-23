@@ -8,12 +8,12 @@ import {
   Award,
   Home,
   FileSignature,
+  FileText,
   Tag,
   Link2,
   ShieldCheck,
   Tags,
   Briefcase,
-  FileText,
   Activity,
   IdCard,
   HandCoins,
@@ -58,7 +58,7 @@ export default function AdminNav() {
           </span>
           <div>
             <p className="text-[13px] font-bold text-ink-900">Admin</p>
-            <p className="text-[0.75rem] text-ink-400">Painel do backend</p>
+            <p className="text-[0.75rem] text-ink-400">Painel administrativo</p>
           </div>
         </div>
 

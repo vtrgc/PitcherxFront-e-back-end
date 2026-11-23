@@ -55,7 +55,7 @@ export default function GaleriaImagens({ imagens, titulo }: { imagens: string[];
               visiveis.length === 1 ? "aspect-[16/10] max-h-[460px]" : visiveis.length === 3 && i === 0 ? "row-span-2 aspect-auto" : "aspect-square"
             }`}
           >
-            <Miniatura url={url} alt={`${titulo} — imagem ${i + 1}`} className="transition-transform duration-300 hover:scale-[1.02]" />
+            <Miniatura url={url} alt={`${titulo}, imagem ${i + 1}`} className="transition-transform duration-300 hover:scale-[1.02]" />
             {i === visiveis.length - 1 && restantes > 0 && (
               <span className="absolute inset-0 flex items-center justify-center bg-void/55 font-display text-2xl font-bold text-white">
                 +{restantes}
@@ -104,7 +104,7 @@ function Visualizador({ imagens, inicial, titulo, onFechar }: { imagens: string[
       </button>
       <div className="relative flex max-h-full max-w-5xl items-center justify-center" onClick={(e) => e.stopPropagation()}>
         <div className="max-h-[85vh] overflow-hidden rounded-lg">
-          <Miniatura url={imagens[indice]} alt={`${titulo} — imagem ${indice + 1} de ${total}`} className="!h-auto max-h-[85vh] !w-auto max-w-full !object-contain" />
+          <Miniatura url={imagens[indice]} alt={`${titulo}, imagem ${indice + 1} de ${total}`} className="!h-auto max-h-[85vh] !w-auto max-w-full !object-contain" />
         </div>
       </div>
       {total > 1 && (

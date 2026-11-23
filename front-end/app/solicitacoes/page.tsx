@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Inbox, Send, UserPlus } from "lucide-react";
 
@@ -72,15 +73,12 @@ export default function SolicitacoesPage() {
 
   return (
     <PageShell area="usuario">
-      <div className="pb-5">
-        <p className={cls.eyebrow}>
-          <UserPlus size={14} aria-hidden="true" /> Projetos
-        </p>
-        <h1 className={cls.h1}>Solicitações de participação</h1>
-        <p className={`${cls.texto} mt-1.5 max-w-xl`}>
-          Pedidos para entrar em projetos como sócio ou investidor. Só é possível pedir depois de aceitar os termos de vínculo do projeto.
-        </p>
-      </div>
+      <CabecalhoPagina
+        icone={UserPlus}
+        rotulo="Projetos"
+        titulo="Solicitações de participação"
+        descricao="Pedidos para entrar em projetos como sócio ou investidor. Só é possível pedir depois de aceitar os termos de vínculo do projeto."
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Tipo de solicitação" className="flex gap-2">

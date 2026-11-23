@@ -1,5 +1,6 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Briefcase, Search, Trash2, ChevronDown, ExternalLink, Users2 } from "lucide-react";
@@ -120,20 +121,17 @@ export default function AdminProjetosPage() {
 
   return (
     <>
-      <div className="rounded-2xl border border-ink-100 bg-white p-4 transition-[box-shadow,border-color,transform] duration-200 sm:p-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-            <Briefcase size={19} />
-          </div>
-          <div>
-            <h1 className="font-display text-[17px] font-bold text-ink-900">Projetos</h1>
-            <p className="mt-0.5 text-[0.8125rem] text-ink-500">
-              {projetos.length} projeto{projetos.length === 1 ? "" : "s"} cadastrado{projetos.length === 1 ? "" : "s"} no total.
-              Visualização e moderação — a criação e edição continuam sendo feitas pelos próprios usuários.
-            </p>
-          </div>
-        </div>
-      </div>
+      <CabecalhoPagina
+        icone={Briefcase}
+        rotulo="Administração"
+        titulo="Projetos"
+        descricao="Visualização e moderação. A criação e edição continuam sendo feitas pelos próprios usuários."
+        selos={
+          <span className={estiloCabecalho.selo}>
+            {projetos.length} projeto{projetos.length === 1 ? "" : "s"}
+          </span>
+        }
+      />
 
       <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-ink-100 bg-white p-3 transition-[box-shadow,border-color,transform] duration-200">
         <div className="flex h-11 min-w-[220px] flex-1 items-center gap-2.5 rounded-full border border-ink-200 bg-ink-25 px-4">

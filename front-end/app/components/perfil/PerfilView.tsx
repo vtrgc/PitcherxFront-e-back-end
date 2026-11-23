@@ -333,7 +333,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1080px] space-y-6">
+    <div className="w-full space-y-6">
       <ModalDenuncia tipo="PERFIL" conteudoId={id} aberto={denunciaPerfil.modalAberto} onFechar={denunciaPerfil.fechar} />
       {mostrarVoltar && (
         <button
@@ -590,7 +590,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
       )}
 
       {/* ---------------------------------------------------- corpo em 2 colunas */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
         <aside className="space-y-6 lg:order-2" aria-label="Sobre">
           <section className={`${cls.card} p-5`} aria-labelledby="sobre-titulo">
             <h2 id="sobre-titulo" className="font-display text-[16px] font-bold text-ink-900">
@@ -797,7 +797,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
           ) : (
             <div role="tabpanel" id="painel-projetos" aria-labelledby="aba-projetos" className="pt-5">
               {projetos.carregando ? (
-                <div className="grid gap-4 sm:grid-cols-2" aria-label="Carregando projetos">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Carregando projetos">
                   {[0, 1].map((i) => (
                     <div key={i} className={`${cls.card} overflow-hidden`}>
                       <div className={`${cls.skeleton} aspect-[16/9] w-full`} />
@@ -829,7 +829,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
                   />
                 </div>
               ) : (
-                <ul className="grid gap-4 sm:grid-cols-2">
+                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {projetos.dados.map((item) => (
                     <li key={item.projetoId}>
                       <Link
@@ -939,7 +939,7 @@ function Vazio({ proprio, texto }: { proprio: boolean; texto: string }) {
 
 export function PerfilSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[1080px] space-y-6" aria-busy="true" aria-label="Carregando perfil">
+    <div className="w-full space-y-6" aria-busy="true" aria-label="Carregando perfil">
       <div className={`${cls.card} overflow-hidden`}>
         <div className={`${cls.skeleton} h-[120px] w-full sm:h-[176px] lg:h-[200px]`} />
         <div className="px-5 pb-6 sm:px-8">

@@ -219,7 +219,7 @@ export default function ComentarioCard({ comentario, aoAlterar }: Props) {
             maxLength={1000}
             rows={2}
             onChange={(e) => setTextoEdicao(e.target.value)}
-            className={`${cls.input} resize-y`}
+            className={`${cls.campo} resize-y py-2.5 text-[0.9375rem] leading-relaxed`}
           />
           <div className="flex gap-2">
             <button type="submit" disabled={salvando || !textoEdicao.trim()} className={`${cls.btnPrimario} !text-[13px]`}>
@@ -267,7 +267,7 @@ export default function ComentarioCard({ comentario, aoAlterar }: Props) {
         <div className="mt-3 space-y-3 sm:pl-[2.85rem]">
           {podeResponder && (
             <form
-              className="flex items-center gap-2"
+              className="relative"
               onSubmit={(e) => {
                 e.preventDefault();
                 enviarResposta();
@@ -282,15 +282,15 @@ export default function ComentarioCard({ comentario, aoAlterar }: Props) {
                 maxLength={1000}
                 onChange={(e) => setTextoResposta(e.target.value)}
                 placeholder="Escreva uma resposta..."
-                className={`${cls.input} h-10 flex-1 text-[13px]`}
+                className={`${cls.campo} h-11 !rounded-full pr-12 text-[13.5px]`}
               />
               <button
                 type="submit"
                 disabled={enviandoResposta || !textoResposta.trim()}
-                className={`${cls.btnIcone} border border-ink-200`}
+                className="absolute right-1.5 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-brand-600 text-white transition-all hover:bg-brand-700 active:scale-[0.92] disabled:cursor-not-allowed disabled:bg-ink-100 disabled:text-ink-400"
                 aria-label="Enviar resposta"
               >
-                {enviandoResposta ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}
+                {enviandoResposta ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
               </button>
             </form>
           )}
@@ -424,7 +424,7 @@ function RespostaItem({
             maxLength={1000}
             rows={2}
             onChange={(e) => setTexto(e.target.value)}
-            className={`${cls.input} resize-y text-[13.5px]`}
+            className={`${cls.campo} resize-y py-2.5 text-[13.5px] leading-relaxed`}
           />
           <div className="flex gap-2">
             <button type="submit" disabled={salvando || !texto.trim()} className={`${cls.btnPrimario} !px-3 !py-[0.45rem] !text-[12.5px]`}>

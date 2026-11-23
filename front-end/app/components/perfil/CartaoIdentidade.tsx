@@ -102,7 +102,7 @@ export default function CartaoIdentidade({ idUsuario }: { idUsuario: number }) {
             : status === "REPROVADA"
             ? esgotado
               ? `O limite de ${LIMITE_TENTATIVAS_IDENTIDADE} envios foi atingido. Fale com o suporte.`
-              : `A análise anterior foi reprovada (veja o motivo nas notificações). Envie um novo comprovante — ${tentativas} de ${LIMITE_TENTATIVAS_IDENTIDADE} envios usados.`
+              : `A análise anterior foi reprovada (veja o motivo nas notificações). Envie um novo comprovante. ${tentativas} de ${LIMITE_TENTATIVAS_IDENTIDADE} envios usados.`
             : comprovante
             ? "Comprovante recebido e aguardando análise."
             : "Envie uma foto legível de um documento com foto (RG, CNH ou cartão CNPJ). Formatos JPG, PNG ou WEBP, até 10 MB."}
