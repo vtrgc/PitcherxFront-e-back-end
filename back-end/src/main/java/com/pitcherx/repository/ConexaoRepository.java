@@ -1,5 +1,6 @@
 package com.pitcherx.repository;
 
+import org.springframework.data.jpa.repository.Modifying;
 import com.pitcherx.model.Conexao;
 import com.pitcherx.model.StatusConexao;
 import org.springframework.data.domain.Page;
@@ -32,4 +33,26 @@ public interface ConexaoRepository extends JpaRepository<Conexao, Long> {
     Page<Conexao> findBySeguidorIdAndStatusCustom(@Param("usuarioId") Long usuarioId,
                                                    @Param("status") StatusConexao status,
                                                    Pageable pageable);
+
+    /** [seguidorId, seguidoId, status] das conexões entre duas pessoas, nos dois sentidos (regra das mensagens). */
+    @Query("SELECT c.seguidor.idUsuario, c.seguido.idUsuario, c.status FROM Conexao c "
+            + "WHERE (c.seguidor.idUsuario = :umId AND c.seguido.idUsuario = :outroId) "
+            + "OR (c.seguidor.idUsuario = :outroId AND c.seguido.idUsuario = :umId)")
+    List<Object[]> vinculosEntre(@Param("umId") Long umId, @Param("outroId") Long outroId);
+
+    /** [seguidorId, seguidoId, status] de todas as conexões de um usuário (lista de conversas). */
+    @Query("SELECT c.seguidor.idUsuario, c.seguido.idUsuario, c.status FROM Conexao c "
+            + "WHERE c.seguidor.idUsuario = :usuarioId OR c.seguido.idUsuario = :usuarioId")
+    List<Object[]> vinculosDoUsuario(@Param("usuarioId") Long usuarioId);
+
+    /** Conexões ACEITAS do usuário nos dois sentidos (contatos das mensagens). */
+    @Query("SELECT c FROM Conexao c JOIN FETCH c.seguidor JOIN FETCH c.seguido "
+            + "WHERE c.status = com.pitcherx.model.StatusConexao.ACEITO "
+            + "AND (c.seguidor.idUsuario = :usuarioId OR c.seguido.idUsuario = :usuarioId)")
+    List<com.pitcherx.model.Conexao> aceitasDoUsuario(@Param("usuarioId") Long usuarioId);
+
+    /** Usado na exclusão de conta (as duas direções). */
+    @Modifying
+    @Query("DELETE FROM Conexao c WHERE c.seguidor.idUsuario = :usuarioId OR c.seguido.idUsuario = :usuarioId")
+    int apagarDoUsuario(@Param("usuarioId") Long usuarioId);
 }

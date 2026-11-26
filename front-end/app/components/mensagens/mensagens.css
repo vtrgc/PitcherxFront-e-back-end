@@ -1,0 +1,113 @@
+/* ==========================================================================
+   Mensagens — prefixo mx-. Visual de app de conversa: fundo com padrão, balões com
+   "rabinho", tiques, "digitando…" animado e destaque ao pular para uma mensagem.
+   ========================================================================== */
+
+.mx-fundo {
+  /* Lavanda bem clara + padrão de ícones a 5% (ideias, conversas, faíscas). */
+  background-color: #f3eff9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%236b21e0' stroke-opacity='0.07' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 30h26a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H34l-8 7v-7h-4a6 6 0 0 1-6-6V36a6 6 0 0 1 6-6z'/%3E%3Cpath d='M128 18a12 12 0 0 1 7 22v5h-14v-5a12 12 0 0 1 7-22zM123 50h10'/%3E%3Cpath d='M90 92l3 8 8 3-8 3-3 8-3-8-8-3 8-3z'/%3E%3Ccircle cx='150' cy='118' r='9'/%3E%3Cpath d='M30 128l12-12 10 10 16-16'/%3E%3Cpath d='M118 150h30a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5h-22l-6 5v-5h-2a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5z'/%3E%3Cpath d='M64 160l4 4 8-8'/%3E%3Cpath d='M160 62l2 5 5 2-5 2-2 5-2-5-5-2 5-2z'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 180px 180px;
+}
+
+/* Balões: o primeiro de cada sequência ganha o "rabinho" no canto de cima. */
+.mx-balao {
+  position: relative;
+  box-shadow: 0 1px 0.5px rgba(21, 15, 40, 0.13);
+}
+.mx-balao--rabo-esq {
+  border-top-left-radius: 0 !important;
+}
+.mx-balao--rabo-dir {
+  border-top-right-radius: 0 !important;
+}
+.mx-balao--rabo-esq::before,
+.mx-balao--rabo-dir::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 8px;
+  height: 13px;
+  background: inherit;
+}
+.mx-balao--rabo-esq::before {
+  left: -8px;
+  clip-path: polygon(100% 0, 0 0, 100% 100%);
+}
+.mx-balao--rabo-dir::before {
+  right: -8px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+/* Destaque ao pular para uma mensagem (resposta citada, busca). */
+@keyframes mxDestaque {
+  0%, 35% { background-color: rgba(124, 60, 245, 0.22); }
+  100% { background-color: transparent; }
+}
+.mx-destaque {
+  animation: mxDestaque 1.8s ease-out;
+  border-radius: 10px;
+}
+
+/* "digitando…" — três pontos */
+@keyframes mxPonto {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.mx-pontos {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.mx-pontos span {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+  animation: mxPonto 1.2s infinite ease-in-out;
+}
+.mx-pontos span:nth-child(2) { animation-delay: 0.15s; }
+.mx-pontos span:nth-child(3) { animation-delay: 0.3s; }
+
+/* Entrada das mensagens novas */
+@keyframes mxEntrada {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.mx-entrada {
+  animation: mxEntrada 0.22s ease-out both;
+}
+
+/* Painel lateral (contatos) deslizando sobre a lista */
+@keyframes mxDeslizar {
+  from { transform: translateX(-24px); opacity: 0; }
+  to { transform: none; opacity: 1; }
+}
+.mx-deslizar {
+  animation: mxDeslizar 0.2s ease-out both;
+}
+
+@keyframes mxSurgir {
+  from { opacity: 0; transform: translateY(4px) scale(0.96); }
+  to { opacity: 1; transform: none; }
+}
+.mx-surgir {
+  animation: mxSurgir 0.14s ease-out both;
+  transform-origin: bottom center;
+}
+
+/* Barra de rolagem discreta nas listas */
+.mx-rolagem {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(107, 92, 138, 0.35) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mx-destaque,
+  .mx-entrada,
+  .mx-deslizar,
+  .mx-surgir,
+  .mx-pontos span {
+    animation: none;
+  }
+}

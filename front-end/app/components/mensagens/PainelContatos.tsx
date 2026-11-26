@@ -1,0 +1,206 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { ArrowLeft, MessageCircle, Search, UserPlus, Users } from "lucide-react";
+import Alerta from "../ui/Alerta";
+import { cls } from "../ui/estilos";
+import { AvatarPresenca } from "./Pecas";
+import { textoPresenca } from "../../lib/mensagens";
+import { ContatoMensagem } from "../../types/Mensagem";
+
+type Filtro = "todos" | "seguidores" | "seguindo";
+
+export function linkConversa(c: Pick<ContatoMensagem, "conversaId" | "idUsuario">) {
+  return c.conversaId ? `/mensagens?conversa=${c.conversaId}` : `/mensagens?com=${c.idUsuario}`;
+}
+
+/** "Segue você", "Você segue" ou "Conexão mútua". */
+export function rotuloVinculo(c: ContatoMensagem): string {
+  if (c.segueVoce && c.voceSegue) return "Conexão mútua";
+  return c.segueVoce ? "Segue você" : "Você segue";
+}
+
+function normalizar(texto: string) {
+  return texto
+    .toLocaleLowerCase("pt-BR")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "");
+}
+
+/**
+ * "Nova conversa": seguidores e pessoas seguidas com conexão aceita (só com elas o backend
+ * libera mensagens). Agrupados por letra, com filtro, busca e presença.
+ */
+export default function PainelContatos({
+  contatos,
+  erro,
+  onTentarNovamente,
+  onVoltar,
+  onEscolher,
+}: {
+  contatos: ContatoMensagem[] | null;
+  erro: string;
+  onTentarNovamente: () => void;
+  onVoltar: () => void;
+  onEscolher: () => void;
+}) {
+  const [busca, setBusca] = useState("");
+  const [filtro, setFiltro] = useState<Filtro>("todos");
+
+  const lista = useMemo(() => contatos ?? [], [contatos]);
+  const seguidores = lista.filter((c) => c.segueVoce).length;
+  const seguindo = lista.filter((c) => c.voceSegue).length;
+  const online = lista.filter((c) => c.online);
+
+  const grupos = useMemo(() => {
+    const termo = normalizar(busca.trim());
+    const filtrados = lista.filter(
+      (c) =>
+        (filtro === "todos" || (filtro === "seguidores" ? c.segueVoce : c.voceSegue)) &&
+        (!termo || normalizar(c.nomeUsuario).includes(termo))
+    );
+    const porLetra = new Map<string, ContatoMensagem[]>();
+    for (const c of filtrados) {
+      const letra = normalizar(c.nomeUsuario.trim().charAt(0) || "#").toUpperCase();
+      const chave = /[A-Z]/.test(letra) ? letra : "#";
+      porLetra.set(chave, [...(porLetra.get(chave) ?? []), c]);
+    }
+    return [...porLetra.entries()];
+  }, [lista, busca, filtro]);
+
+  const chips: { chave: Filtro; titulo: string; total: number }[] = [
+    { chave: "todos", titulo: "Todos", total: lista.length },
+    { chave: "seguidores", titulo: "Seguidores", total: seguidores },
+    { chave: "seguindo", titulo: "Seguindo", total: seguindo },
+  ];
+
+  return (
+    <div className="mx-deslizar flex h-full min-h-0 flex-col bg-white">
+      <header className="flex items-center gap-2 bg-brand-gradient px-3 pb-4 pt-4 text-white">
+        <button
+          type="button"
+          onClick={onVoltar}
+          className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/15"
+          aria-label="Voltar para as conversas"
+        >
+          <ArrowLeft size={19} aria-hidden="true" />
+        </button>
+        <div>
+          <h2 className="font-display text-[1.0625rem] font-bold leading-tight">Nova conversa</h2>
+          <p className="text-[12px] text-white/80">
+            {contatos === null ? "Carregando…" : `${lista.length} ${lista.length === 1 ? "contato" : "contatos"}`}
+            {online.length > 0 && ` · ${online.length} online`}
+          </p>
+        </div>
+      </header>
+
+      <div className="space-y-2.5 border-b border-ink-100 px-3 py-3">
+        <label className="relative block">
+          <span className="sr-only">Buscar contato pelo nome</span>
+          <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" aria-hidden="true" />
+          <input
+            type="search"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            placeholder="Buscar seguidor ou conexão"
+            className="w-full rounded-full bg-ink-50 py-2 pl-9 pr-3 text-[13.5px] text-ink-900 outline-none transition-colors placeholder:text-ink-400 focus:bg-white focus:ring-2 focus:ring-brand-200"
+            autoFocus
+          />
+        </label>
+        <div className="flex gap-1.5" role="group" aria-label="Filtrar contatos">
+          {chips.map((c) => (
+            <button
+              key={c.chave}
+              type="button"
+              onClick={() => setFiltro(c.chave)}
+              aria-pressed={filtro === c.chave}
+              className={`rounded-full px-3 py-1 text-[12.5px] font-semibold transition-colors ${
+                filtro === c.chave ? "bg-brand-600 text-white" : "bg-ink-50 text-ink-600 hover:bg-ink-100"
+              }`}
+            >
+              {c.titulo}
+              {contatos !== null && <span className={filtro === c.chave ? "text-white/80" : "text-ink-400"}> {c.total}</span>}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="mx-rolagem min-h-0 flex-1 overflow-y-auto">
+        {erro ? (
+          <div className="p-4">
+            <Alerta onTentarNovamente={onTentarNovamente}>{erro}</Alerta>
+          </div>
+        ) : contatos === null ? (
+          <ul aria-label="Carregando contatos">
+            {[0, 1, 2, 3, 4].map((i) => (
+              <li key={i} className="flex items-center gap-3 px-4 py-3">
+                <div className={`${cls.skeleton} h-11 w-11 shrink-0 rounded-full`} />
+                <div className="flex-1 space-y-2">
+                  <div className={`${cls.skeleton} h-3 w-1/2 rounded`} />
+                  <div className={`${cls.skeleton} h-2.5 w-1/3 rounded`} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : lista.length === 0 ? (
+          <div className="flex flex-col items-center px-6 py-12 text-center">
+            <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600" aria-hidden="true">
+              <Users size={26} />
+            </span>
+            <p className="font-display text-[15px] font-bold text-ink-900">Nenhum contato ainda</p>
+            <p className="mt-1.5 text-[13px] leading-5 text-ink-500">
+              Você conversa com seus seguidores e com quem você segue, depois que a conexão é aceita.
+            </p>
+            <Link href="/explorar" onClick={onEscolher} className={`${cls.btnPrimario} mt-5 !text-[13px]`}>
+              <UserPlus size={15} aria-hidden="true" /> Encontrar pessoas
+            </Link>
+          </div>
+        ) : grupos.length === 0 ? (
+          <p className="px-4 py-10 text-center text-[13px] text-ink-500">Nenhum contato com esse nome neste filtro.</p>
+        ) : (
+          <nav aria-label="Contatos">
+            {grupos.map(([letra, pessoas]) => (
+              <section key={letra} aria-label={`Letra ${letra}`}>
+                <h3 className="sticky top-0 z-[1] bg-white/95 px-4 pb-1 pt-3 text-[12px] font-bold uppercase tracking-wide text-brand-600 backdrop-blur">
+                  {letra}
+                </h3>
+                <ul>
+                  {pessoas.map((c) => (
+                    <li key={c.idUsuario}>
+                      <Link
+                        href={linkConversa(c)}
+                        onClick={onEscolher}
+                        className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-ink-25"
+                      >
+                        <AvatarPresenca url={c.urlImagemUsuario} nome={c.nomeUsuario} tamanho={44} online={c.online} />
+                        <div className="min-w-0 flex-1 border-b border-ink-50 pb-2.5 group-last:border-b-0">
+                          <p className="truncate text-[14.5px] font-semibold text-ink-900">{c.nomeUsuario}</p>
+                          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-500">
+                            <span
+                              className={`shrink-0 rounded-full px-1.5 py-px text-[10.5px] font-bold ${
+                                c.segueVoce && c.voceSegue ? "bg-brand-50 text-brand-700" : c.segueVoce ? "bg-[#ECFDF3] text-[#05603A]" : "bg-ink-50 text-ink-600"
+                              }`}
+                            >
+                              {rotuloVinculo(c)}
+                            </span>
+                            <span className={`truncate ${c.online ? "font-semibold text-[#15803D]" : ""}`}>{textoPresenca(c)}</span>
+                          </p>
+                        </div>
+                        <MessageCircle
+                          size={17}
+                          className="shrink-0 text-ink-300 transition-colors group-hover:text-brand-600"
+                          aria-label={c.conversaId ? "Abrir conversa" : "Começar conversa"}
+                        />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </nav>
+        )}
+      </div>
+    </div>
+  );
+}

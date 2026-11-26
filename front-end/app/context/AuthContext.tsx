@@ -25,6 +25,7 @@ import {
   ApiError,
 } from "../lib/api";
 import { LoginRequest, LoginResponse } from "../types/Login";
+import { gravarNaSessao, lerDaSessao, removerDaSessao } from "../lib/sessaoAba";
 
 export interface AuthUser {
   idUsuario: number;
@@ -34,12 +35,17 @@ export interface AuthUser {
   urlImagemUsuario?: string | null;
   isActive: boolean;
   roles: string[];
+  /**
+   * Vem do login. false = falta digitar o código de verificação do e-mail (pedido no primeiro
+   * acesso). undefined = sessão antiga, sem essa informação (não bloqueia nada).
+   */
+  verificado?: boolean;
 }
 
 /**
- * Guardamos em localStorage apenas o token (necessário para o header Authorization)
- * e dados públicos do próprio usuário para exibir a UI imediatamente ao recarregar.
- * Senhas NUNCA são armazenadas.
+ * Guardamos apenas o token (necessário para o header Authorization) e dados públicos do
+ * próprio usuário para exibir a UI imediatamente ao recarregar. Senhas NUNCA são armazenadas.
+ * A sessão é POR ABA (lib/sessaoAba.ts): cada aba pode estar em uma conta diferente.
  */
 const USER_STORAGE_KEY = "pitcherx:usuario";
 // Chave usada por versões antigas do front para guardar a senha — removida no boot.
@@ -67,6 +73,7 @@ function mapLoginResponseToUser(response: LoginResponse): AuthUser {
     emailUsuario: response.emailUsuario,
     urlImagemUsuario: null,
     isActive: response.isActive ?? response.active ?? true,
+    verificado: typeof response.verificado === "boolean" ? response.verificado : undefined,
     roles: (response.roles ?? [])
       .map((r) => (typeof r === "string" ? r : r?.nomeRole))
       .filter((r): r is string => !!r),
@@ -74,17 +81,13 @@ function mapLoginResponseToUser(response: LoginResponse): AuthUser {
 }
 
 function salvarUsuarioLocal(usuario: AuthUser | null) {
-  try {
-    if (usuario) window.localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(usuario));
-    else window.localStorage.removeItem(USER_STORAGE_KEY);
-  } catch {
-    /* armazenamento indisponível */
-  }
+  if (usuario) gravarNaSessao(USER_STORAGE_KEY, JSON.stringify(usuario));
+  else removerDaSessao(USER_STORAGE_KEY);
 }
 
 function lerUsuarioLocal(): AuthUser | null {
   try {
-    const bruto = window.localStorage.getItem(USER_STORAGE_KEY);
+    const bruto = lerDaSessao(USER_STORAGE_KEY);
     if (!bruto) return null;
     const dados = JSON.parse(bruto) as AuthUser;
     if (!dados || typeof dados.idUsuario !== "number" || !Array.isArray(dados.roles)) return null;
@@ -165,26 +168,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setIsLoading(false);
   }, [sincronizarComServidor]);
 
-  // Sessão expirada detectada pela camada de API ou em outra aba.
+  // Sessão expirada detectada pela camada de API. Sair em OUTRA aba não desloga esta: cada aba
+  // tem a própria sessão (é assim que duas contas ficam abertas no mesmo navegador).
   useEffect(() => {
     function aoExpirar() {
       if (!usuarioRef.current) return;
       limparSessao();
       router.replace("/auth/login?expirada=1");
     }
-    function aoMudarStorage(e: StorageEvent) {
-      if (e.key === "pitcherx:token" && !e.newValue && usuarioRef.current) {
-        salvarUsuarioLocal(null);
-        setUsuario(null);
-        router.replace("/auth/login");
-      }
-    }
     window.addEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
-    window.addEventListener("storage", aoMudarStorage);
-    return () => {
-      window.removeEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
-      window.removeEventListener("storage", aoMudarStorage);
-    };
+    return () => window.removeEventListener(EVENTO_SESSAO_EXPIRADA, aoExpirar);
   }, [limparSessao, router]);
 
   // Verifica periodicamente o vencimento do token (30 dias no backend).

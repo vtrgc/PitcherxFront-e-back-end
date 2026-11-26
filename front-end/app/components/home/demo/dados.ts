@@ -28,7 +28,7 @@ export const INTERESSADO = {
 /** A ideia, ainda num bloco de notas (antes do PitcherX). */
 export const NOTA = {
   titulo: "ideia",
-  linhas: ["hortas nos telhados das escolas??", "— alunos cuidam", "— bairro compra a colheita", "— falar com alguém…"],
+  linhas: ["hortas nos telhados das escolas??", "- alunos cuidam", "- bairro compra a colheita", "- falar com alguém…"],
 };
 
 /** Projeto (FormProjeto: nome, descrição, início, término, tipo). */

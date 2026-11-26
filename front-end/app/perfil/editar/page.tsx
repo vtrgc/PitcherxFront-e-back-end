@@ -8,20 +8,27 @@ import {
   Briefcase,
   Camera,
   ChevronRight,
-  Info,
+  Eye,
   Loader2,
   MapPin,
+  Pencil,
   RotateCcw,
   Save,
   ShieldCheck,
   Trash2,
   UserRound,
+  Video,
+  type LucideIcon,
 } from "lucide-react";
 import PageShell from "../../components/PageShell";
 import Alerta from "../../components/ui/Alerta";
+import Avatar from "../../components/ui/Avatar";
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
 import { cls } from "../../components/ui/estilos";
 import { useFeedback } from "../../components/ui/FeedbackProvider";
 import CampoFotoPerfil from "../../components/perfil/CampoFotoPerfil";
+import VideoPerfil from "../../components/perfil/VideoPerfil";
+import DadosConta from "../../components/perfil/DadosConta";
 import CamposProfissional from "../../components/perfil/CamposProfissional";
 import CamposEndereco from "../../components/perfil/CamposEndereco";
 import { useAuth, AuthUser } from "../../context/AuthContext";
@@ -76,15 +83,33 @@ function EditarPerfil() {
   const erroCarga = dados.erro || dados.erroEndereco;
 
   return (
-    <div className="mx-auto w-full max-w-[1040px]">
-      <Link href="/perfil" className="inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-ink-500 hover:text-ink-900">
+    <div className="w-full">
+      <Link href="/perfil" className="mb-4 inline-flex items-center gap-1.5 text-[0.8125rem] font-semibold text-ink-500 hover:text-brand-700">
         <ArrowLeft size={15} aria-hidden="true" />
         Meu perfil
       </Link>
-      <div className="mt-3">
-        <h1 className={cls.h1}>Editar perfil</h1>
-        <p className={`${cls.textoSuave} mt-1`}>Atualize sua foto e as informações que aparecem para a comunidade.</p>
-      </div>
+      <CabecalhoPagina
+        visual={
+          <Avatar
+            url={usuario.urlImagemUsuario}
+            nome={usuario.nomeUsuario}
+            tamanho={72}
+            className="rounded-full border-[3px] border-white/80 object-cover shadow-lg"
+          />
+        }
+        rotulo={
+          <>
+            <Pencil size={13} aria-hidden="true" /> Editar perfil
+          </>
+        }
+        titulo={usuario.nomeUsuario}
+        descricao="Atualize sua foto e as informações que aparecem para a comunidade."
+        acoes={
+          <Link href="/perfil" className={estiloCabecalho.botaoContorno}>
+            <Eye size={15} aria-hidden="true" /> Ver meu perfil
+          </Link>
+        }
+      />
 
       {dados.carregando ? (
         <div className="mt-8 space-y-5" aria-busy="true" aria-label="Carregando seus dados">
@@ -283,43 +308,52 @@ function FormularioPerfil({
 
   const secoes = [
     { id: "foto", rotulo: "Foto de perfil", icone: Camera, visivel: true },
-    { id: "basicas", rotulo: "Informações básicas", icone: UserRound, visivel: true },
+    { id: "basicas", rotulo: "Dados da conta", icone: UserRound, visivel: true },
     { id: "profissional", rotulo: "Informações profissionais", icone: Briefcase, visivel: mostrarProfissional },
+    { id: "video", rotulo: "Vídeo de apresentação", icone: Video, visivel: !!perfil },
     { id: "localizacao", rotulo: "Localização", icone: MapPin, visivel: mostrarEndereco },
   ].filter((s) => s.visivel);
 
   return (
     <form
       noValidate
-      className="mt-8 grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)]"
+      className="mt-6 grid gap-6 lg:grid-cols-[250px_minmax(0,1fr)]"
       onSubmit={(e) => {
         e.preventDefault();
         salvar();
       }}
     >
       <nav aria-label="Seções" className="hidden lg:block">
-        <ul className="sticky top-8 space-y-0.5">
-          {secoes.map(({ id, rotulo, icone: Icone }) => (
-            <li key={id}>
-              <a
-                href={`#${id}`}
-                className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium text-ink-600 hover:bg-white hover:text-ink-900"
-              >
-                <Icone size={16} aria-hidden="true" className="text-ink-400" />
-                {rotulo}
-              </a>
-            </li>
-          ))}
-          <li className="mt-2 border-t border-ink-100 pt-2">
+        <div className={`${cls.card} sticky top-8 p-2`}>
+          <p className="px-3 pb-1.5 pt-2 text-[11px] font-bold uppercase tracking-[0.1em] text-ink-400">Nesta página</p>
+          <ul className="space-y-0.5">
+            {secoes.map(({ id, rotulo, icone: Icone }) => (
+              <li key={id}>
+                <a
+                  href={`#${id}`}
+                  className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium text-ink-700 transition-colors hover:bg-brand-50 hover:text-brand-700"
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                    <Icone size={15} aria-hidden="true" />
+                  </span>
+                  {rotulo}
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-2 border-t border-ink-100 pt-2">
             <Link
               href="/configuracoes"
-              className="flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13.5px] font-medium text-ink-600 hover:bg-white hover:text-ink-900"
+              className="group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13.5px] font-medium text-ink-700 transition-colors hover:bg-brand-50 hover:text-brand-700"
             >
-              <ShieldCheck size={16} aria-hidden="true" className="text-ink-400" />
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-ink-50 text-ink-500 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                <ShieldCheck size={15} aria-hidden="true" />
+              </span>
               Senha e segurança
+              <ChevronRight size={15} className="ml-auto text-ink-300 group-hover:text-brand-600" aria-hidden="true" />
             </Link>
-          </li>
-        </ul>
+          </div>
+        </div>
       </nav>
 
       <div className="min-w-0 space-y-6">
@@ -343,7 +377,7 @@ function FormularioPerfil({
         {erroGeral && <Alerta>{erroGeral}</Alerta>}
 
         {/* ----------------------------------------------------------- foto */}
-        <Secao id="foto" titulo="Foto de perfil" descricao="Aparece no seu perfil, no feed, nos comentários e em Explorar.">
+        <Secao id="foto" icone={Camera} titulo="Foto de perfil" descricao="Aparece no seu perfil, no feed, nos comentários e em Explorar.">
           <CampoFotoPerfil
             urlAtual={usuario.urlImagemUsuario}
             nome={usuario.nomeUsuario}
@@ -354,33 +388,35 @@ function FormularioPerfil({
         </Secao>
 
         {/* -------------------------------------------------------- básicas */}
-        <Secao id="basicas" titulo="Informações básicas">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <CampoLeitura id="basica-nome" rotulo="Nome" valor={usuario.nomeUsuario} className="sm:col-span-2" />
-            <CampoLeitura id="basica-email" rotulo="E-mail" valor={usuario.emailUsuario} />
-            <CampoLeitura id="basica-telefone" rotulo="Telefone" valor={usuario.telefoneUsuario || ""} placeholder="Não informado" />
-          </div>
-          <p className="mt-4 flex items-start gap-2 rounded-xl bg-ink-25 px-3.5 py-3 text-[13px] leading-5 text-ink-600">
-            <Info size={16} className="mt-0.5 shrink-0 text-brand-600" aria-hidden="true" />
-            <span>
-              Por uma limitação temporária do servidor, nome, e-mail e telefone ainda não podem ser alterados por aqui. As
-              demais informações desta página são salvas normalmente.
-            </span>
-          </p>
+        <Secao id="basicas" icone={UserRound} titulo="Dados da conta" descricao="Nome, e-mail e telefone. Para salvar, confirme com a sua senha atual.">
+          <DadosConta usuario={usuario} />
         </Secao>
 
         {/* --------------------------------------------------- profissional */}
         {mostrarProfissional && (
           <Secao
             id="profissional"
+            icone={Briefcase}
             titulo="Informações profissionais"
             descricao={
               perfil
                 ? "Sua área de atuação (e o LinkedIn, se informado) aparecem no perfil e em Explorar."
-                : "Opcional. Para salvar, informe a área de atuação e o CPF/CNPJ — o LinkedIn não é obrigatório."
+                : "Opcional. Para salvar, informe a área de atuação e o CPF/CNPJ. O LinkedIn não é obrigatório."
             }
           >
             <CamposProfissional valor={prof} onChange={setProf} erros={errosProf} desabilitado={salvando} />
+          </Secao>
+        )}
+
+        {/* ------------------------------------------------- vídeo do perfil */}
+        {perfil && (
+          <Secao
+            id="video"
+            icone={Video}
+            titulo="Vídeo de apresentação"
+            descricao="Opcional. Aparece no seu perfil. É enviado na hora, sem precisar clicar em “Salvar alterações”."
+          >
+            <VideoPerfil perfil={perfil} onAtualizado={setPerfil} />
           </Secao>
         )}
 
@@ -388,8 +424,9 @@ function FormularioPerfil({
         {mostrarEndereco && (
           <Secao
             id="localizacao"
+            icone={MapPin}
             titulo="Localização"
-            descricao="Opcional. No perfil aparece apenas o seu estado — o endereço completo não é exibido."
+            descricao="Opcional. No perfil aparece apenas o seu estado. O endereço completo não é exibido."
             acao={
               endereco &&
               (removerEndereco ? (
@@ -438,11 +475,25 @@ function FormularioPerfil({
 
         {/* ------------------------------------------------------- ações */}
         <div className="sticky bottom-24 z-30 lg:bottom-4">
-          <div className="flex flex-col gap-3 rounded-2xl border border-ink-100 bg-white/95 p-3 shadow-popover backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:pl-5">
-            <p className="text-[13px] text-ink-500" aria-live="polite">
-              {salvando ? "Salvando suas alterações…" : temAlteracoes ? "Você tem alterações não salvas." : "Nenhuma alteração pendente."}
+          <div
+            className={`flex flex-col gap-3 rounded-2xl border bg-white/95 p-3 shadow-popover backdrop-blur transition-colors sm:flex-row sm:items-center sm:justify-between sm:pl-5 ${
+              temAlteracoes || salvando ? "border-brand-200" : "border-ink-100"
+            }`}
+          >
+            <p className="flex items-center gap-2.5 text-[13px] text-ink-500" aria-live="polite">
+              <span
+                aria-hidden="true"
+                className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                  salvando ? "animate-pulse bg-brand-500" : temAlteracoes ? "bg-amber-400 ring-4 ring-amber-100" : "bg-emerald-400 ring-4 ring-emerald-50"
+                }`}
+              />
+              <span className={temAlteracoes && !salvando ? "font-semibold text-ink-800" : ""}>
+                {salvando ? "Salvando suas alterações…" : temAlteracoes ? "Você tem alterações não salvas." : "Nenhuma alteração pendente."}
+              </span>
             </p>
-            <div className="grid grid-cols-2 gap-2 sm:flex">
+            {/* No celular, "Cancelar" fica com o próprio tamanho e "Salvar alterações" com o resto
+                (em duas colunas iguais o texto não cabia e o ícone sumia). */}
+            <div className="grid grid-cols-[auto_1fr] gap-2 max-sm:[&>*]:!px-3 [&_svg]:shrink-0 sm:flex">
               <button type="button" onClick={cancelar} disabled={salvando} className={cls.btnContorno}>
                 Cancelar
               </button>
@@ -460,12 +511,14 @@ function FormularioPerfil({
 
 function Secao({
   id,
+  icone: Icone,
   titulo,
   descricao,
   acao,
   children,
 }: {
   id: string;
+  icone: LucideIcon;
   titulo: string;
   descricao?: string;
   acao?: React.ReactNode;
@@ -473,39 +526,21 @@ function Secao({
 }) {
   return (
     <section id={id} className={`${cls.card} scroll-mt-6 p-5 sm:p-6`} aria-labelledby={`${id}-titulo`}>
-      <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id={`${id}-titulo`} className={cls.h2}>
-            {titulo}
-          </h2>
-          {descricao && <p className={`${cls.textoSuave} mt-0.5`}>{descricao}</p>}
+      <div className="mb-5 flex flex-wrap items-start justify-between gap-3 border-b border-ink-100 pb-4">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <Icone size={19} aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <h2 id={`${id}-titulo`} className="font-display text-[16px] font-bold text-ink-900">
+              {titulo}
+            </h2>
+            {descricao && <p className="mt-0.5 text-[13px] text-ink-500">{descricao}</p>}
+          </div>
         </div>
         {acao}
       </div>
       {children}
     </section>
-  );
-}
-
-function CampoLeitura({
-  id,
-  rotulo,
-  valor,
-  placeholder,
-  className = "",
-}: {
-  id: string;
-  rotulo: string;
-  valor: string;
-  placeholder?: string;
-  className?: string;
-}) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className={cls.label}>
-        {rotulo}
-      </label>
-      <input id={id} value={valor} placeholder={placeholder} readOnly disabled className={cls.input} />
-    </div>
   );
 }

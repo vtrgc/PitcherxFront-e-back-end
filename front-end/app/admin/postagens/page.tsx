@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { FileText, Search, Trash2, ChevronDown, MessageSquare, ThumbsUp, ImageOff, ExternalLink, Images } from "lucide-react";
+import { CalendarDays, ChevronDown, ExternalLink, FileText, ImageOff, Images, MessageSquare, RefreshCw, ThumbsUp, Trash2 } from "lucide-react";
 import GaleriaImagens from "../../components/GaleriaImagens";
 import { imagensDaGaleria } from "../../lib/galeria";
 
@@ -13,14 +13,33 @@ import { useRequireAdmin } from "../../hook/useRequireAdmin";
 import { mensagemErro } from "../../lib/api";
 import Avatar from "../../components/ui/Avatar";
 import Alerta from "../../components/ui/Alerta";
+import CabecalhoPagina, { estiloCabecalho } from "../../components/ui/CabecalhoPagina";
+import CampoBusca from "../../components/ui/CampoBusca";
+import { cls } from "../../components/ui/estilos";
+import { formatarData } from "../../lib/date";
+import { resolverUrlImagem } from "../../lib/image";
 import { useFeedback } from "../../components/ui/FeedbackProvider";
 import { buscarContagemCurtidas, TIPO_CONTEUDO } from "../../services/curtida.service";
 import { Post } from "../../types/Post";
 import { Usuario } from "../../types/Usuario";
 import { Comentario } from "../../types/Comentario";
-import { listarPostagens, excluirPostagem, removerImagensPostagem } from "../../services/postagem.service";
+import { listarPostagens, excluirPostagemComComentarios, removerImagensPostagem } from "../../services/postagem.service";
 import { listarUsuarios } from "../../services/usuario.service";
-import { listarComentarios, excluirComentario } from "../../services/comentario.service";
+import { listarComentarios, excluirComentarioComRespostas } from "../../services/comentario.service";
+
+/** Capa da postagem; se não houver imagem (ou o arquivo não carregar), mostra o ícone de postagem. */
+function Miniatura({ url }: { url: string | null }) {
+  const [falhou, setFalhou] = useState(false);
+  if (!url || falhou) {
+    return (
+      <span className="flex h-full w-full items-center justify-center text-brand-400">
+        <FileText size={26} aria-hidden="true" />
+      </span>
+    );
+  }
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt="" className="h-full w-full object-cover" onError={() => setFalhou(true)} />;
+}
 
 export default function AdminPostagensPage() {
   const { pronto } = useRequireAdmin();
@@ -93,7 +112,7 @@ export default function AdminPostagensPage() {
     if (!(await confirmar(`Excluir permanentemente a postagem "${titulo}"? Os comentários dela também serão removidos.`, { titulo: "Excluir postagem", perigo: true }))) return;
     setProcessandoId(id);
     try {
-      await excluirPostagem(id);
+      await excluirPostagemComComentarios(id);
       setPostagens((atual) => atual.filter((p) => p.idPostagem !== id));
     } catch (error) {
       notificar(mensagemErro(error, "Não foi possível excluir esta postagem."));
@@ -120,7 +139,7 @@ export default function AdminPostagensPage() {
   async function excluirComentarioModeracao(idComentario: number) {
     if (!(await confirmar("Excluir este comentário e as respostas dele?", { titulo: "Excluir comentário", perigo: true }))) return;
     try {
-      await excluirComentario(idComentario);
+      await excluirComentarioComRespostas(idComentario);
       setComentarios((atual) => atual.filter((c) => c.idComentario !== idComentario));
     } catch (error) {
       notificar(mensagemErro(error, "Não foi possível excluir este comentário."));
@@ -140,38 +159,38 @@ export default function AdminPostagensPage() {
     }
   }
 
+
   if (!pronto) {
-    return <div className="relative h-24 w-full overflow-hidden rounded-2xl bg-ink-100 after:absolute after:inset-0 after:animate-skeleton-sweep after:bg-gradient-to-r after:from-transparent after:via-white/65 after:to-transparent after:content-['']" />;
+    return <div className={`${cls.skeleton} h-24 w-full rounded-2xl`} />;
   }
 
   return (
     <>
-      <div className="rounded-2xl border border-ink-100 bg-white p-4 transition-[box-shadow,border-color,transform] duration-200 sm:p-5">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-brand-50 text-brand-700">
-            <FileText size={19} />
-          </div>
-          <div>
-            <h1 className="font-display text-[17px] font-bold text-ink-900">Postagens</h1>
-            <p className="mt-0.5 text-[0.8125rem] text-ink-500">
-              {postagens.length} postagem{postagens.length === 1 ? "" : "ns"} publicada{postagens.length === 1 ? "" : "s"} no total.
-              Visualização e moderação — a criação continua sendo feita pelos próprios usuários no Feed.
-            </p>
-          </div>
-        </div>
-      </div>
+      <CabecalhoPagina
+        icone={FileText}
+        rotulo="Administração"
+        titulo="Postagens"
+        descricao="Visualização e moderação. A criação continua sendo feita pelos próprios usuários no Feed."
+        selos={
+          <>
+            <span className={estiloCabecalho.selo}>
+              <FileText size={13} aria-hidden="true" />
+              {postagens.length} postage{postagens.length === 1 ? "m" : "ns"}
+            </span>
+            <span className={estiloCabecalho.selo}>
+              <MessageSquare size={13} aria-hidden="true" />
+              {comentarios.length} comentário{comentarios.length === 1 ? "" : "s"}
+            </span>
+          </>
+        }
+        acoes={
+          <button type="button" onClick={carregar} disabled={loading} className={estiloCabecalho.botaoContorno}>
+            <RefreshCw size={15} className={loading ? "animate-spin" : ""} aria-hidden="true" /> Atualizar
+          </button>
+        }
+      />
 
-      <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-ink-100 bg-white p-3 transition-[box-shadow,border-color,transform] duration-200">
-        <div className="flex h-11 min-w-[220px] flex-1 items-center gap-2.5 rounded-full border border-ink-200 bg-ink-25 px-4">
-          <Search size={17} className="shrink-0 text-brand-500" />
-          <input
-            value={busca}
-            onChange={(e) => setBusca(e.target.value)}
-            placeholder="Buscar por título, texto ou autor"
-            className="w-full bg-transparent text-[14px] outline-none placeholder:text-ink-400"
-          />
-        </div>
-      </div>
+      <CampoBusca valor={busca} onChange={setBusca} placeholder="Buscar por título, texto ou autor" />
 
       {erroCarregamento && !loading && (
         <Alerta titulo="Erro ao carregar as postagens" onTentarNovamente={carregar}>
@@ -179,158 +198,196 @@ export default function AdminPostagensPage() {
         </Alerta>
       )}
 
-      <div className="overflow-hidden rounded-2xl border border-ink-100 bg-white transition-[box-shadow,border-color,transform] duration-200">
-        {loading ? (
-          <div className="space-y-3 p-6">
-            <div className="relative h-16 w-full overflow-hidden rounded-lg bg-ink-100 after:absolute after:inset-0 after:animate-skeleton-sweep after:bg-gradient-to-r after:from-transparent after:via-white/65 after:to-transparent after:content-['']" />
-            <div className="relative h-16 w-full overflow-hidden rounded-lg bg-ink-100 after:absolute after:inset-0 after:animate-skeleton-sweep after:bg-gradient-to-r after:from-transparent after:via-white/65 after:to-transparent after:content-['']" />
-            <div className="relative h-16 w-full overflow-hidden rounded-lg bg-ink-100 after:absolute after:inset-0 after:animate-skeleton-sweep after:bg-gradient-to-r after:from-transparent after:via-white/65 after:to-transparent after:content-['']" />
-          </div>
-        ) : erroCarregamento ? null : filtrados.length === 0 ? (
+      {loading ? (
+        <div className="space-y-3">
+          {[0, 1, 2].map((i) => (
+            <div key={i} className={`${cls.skeleton} h-28 w-full rounded-2xl`} />
+          ))}
+        </div>
+      ) : erroCarregamento ? null : filtrados.length === 0 ? (
+        <div className={cls.card}>
           <EmptyState icon={FileText} title="Nenhuma postagem encontrada" description="Ajuste a busca ou aguarde novas postagens serem publicadas." />
-        ) : (
-          <>
-          <ul className="divide-y divide-ink-100">
+        </div>
+      ) : (
+        <>
+          <ul className="space-y-3">
             {paginacao.itens.map((p) => {
               const autor = mapaUsuarios.get(p.usuarioId);
               const comentariosPost = comentariosPorPostagem.get(p.idPostagem) ?? [];
               const curtidasPost = curtidas[p.idPostagem];
               const imagensPost = imagensDaGaleria(p.imagens, p.urlImagemPostagem);
+              const capa = resolverUrlImagem(imagensPost[0]);
+              const aberto = expandidoId === p.idPostagem;
+              const ocupado = processandoId === p.idPostagem;
 
               return (
-                <li key={p.idPostagem}>
-                  <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
-                    <div className="flex min-w-0 items-start gap-3">
-                      <Avatar url={autor?.urlImagemUsuario} nome={autor?.nomeUsuario ?? "Usuário"} tamanho={34} />
-                      <div className="min-w-0">
-                        <h3 className="font-display truncate text-[14px] font-bold text-ink-900">{p.tituloPostagem}</h3>
-                        <p className="mt-0.5 line-clamp-1 text-[12.5px] text-ink-500">{p.textoPostagem}</p>
-                        <p className="mt-1 text-[11px] text-ink-400">
-                          {autor?.nomeUsuario ?? `Usuário #${p.usuarioId}`} · {p.dataPostagem} · {comentariosPost.length} comentário
-                          {comentariosPost.length === 1 ? "" : "s"}
-                          {imagensPost.length > 0 && (
-                            <span className="ml-1 inline-flex items-center gap-1">
-                              · <Images size={11} aria-hidden="true" /> {imagensPost.length}
-                            </span>
-                          )}
-                        </p>
+                <li
+                  key={p.idPostagem}
+                  className={`${cls.card} overflow-hidden ${aberto ? "border-brand-200 shadow-[0_10px_24px_-16px_rgba(107,33,224,0.55)]" : "hover:border-brand-100"}`}
+                >
+                  <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:p-5">
+                    {/* Miniatura */}
+                    <div className="relative h-36 w-full shrink-0 overflow-hidden rounded-xl bg-brand-gradient-soft sm:h-24 sm:w-32">
+                      <Miniatura url={capa} />
+                      {imagensPost.length > 1 && (
+                        <span className="absolute bottom-1.5 right-1.5 inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-0.5 text-[10.5px] font-semibold text-white">
+                          <Images size={11} aria-hidden="true" /> {imagensPost.length}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Conteúdo */}
+                    <div className="min-w-0 flex-1">
+                      <h2 className="font-display truncate text-[15.5px] font-bold text-ink-900">{p.tituloPostagem}</h2>
+                      <p className="mt-1 line-clamp-2 text-[13px] leading-relaxed text-ink-600">{p.textoPostagem}</p>
+                      <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-ink-500">
+                        <span className="inline-flex items-center gap-1.5 font-semibold text-ink-700">
+                          <Avatar url={autor?.urlImagemUsuario} nome={autor?.nomeUsuario ?? "Usuário"} tamanho={22} />
+                          {autor?.nomeUsuario ?? `Usuário #${p.usuarioId}`}
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <CalendarDays size={13} aria-hidden="true" /> {formatarData(p.dataPostagem)}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-brand-50 px-2 py-0.5 font-semibold text-brand-700">
+                          <MessageSquare size={12} aria-hidden="true" /> {comentariosPost.length}
+                        </span>
+                        {imagensPost.length > 0 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-ink-50 px-2 py-0.5 font-semibold text-ink-600">
+                            <Images size={12} aria-hidden="true" /> {imagensPost.length}
+                          </span>
+                        )}
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    {/* Ações */}
+                    <div className="flex shrink-0 flex-wrap items-center gap-2 sm:flex-col sm:items-stretch lg:flex-row lg:items-center">
                       <Link
                         href={`/publicacao/${p.idPostagem}`}
-                        className="inline-flex h-[2.35rem] w-[2.35rem] items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-brand-50 hover:text-brand-700"
-                        title="Abrir publicação"
+                        className={`${cls.btnContorno} !px-3 !py-2 !text-[13px]`}
                         aria-label={`Abrir a postagem ${p.tituloPostagem}`}
                       >
-                        <ExternalLink size={16} />
+                        <ExternalLink size={14} aria-hidden="true" /> Abrir
                       </Link>
                       <button
                         type="button"
                         onClick={() => alternarExpandido(p.idPostagem)}
-                        aria-expanded={expandidoId === p.idPostagem}
-                        className="inline-flex h-[2.35rem] w-[2.35rem] items-center justify-center rounded-full text-ink-500 transition-colors hover:-translate-y-px hover:bg-brand-50 hover:text-brand-700 active:scale-[0.92]"
-                        title="Ver comentários"
-                        aria-label={`Ver comentários da postagem ${p.tituloPostagem}`}
+                        aria-expanded={aberto}
+                        className={`${cls.btnContorno} !px-3 !py-2 !text-[13px] ${aberto ? "!border-brand-200 !bg-brand-50 !text-brand-700" : ""}`}
                       >
-                        <ChevronDown size={16} className={`transition-transform ${expandidoId === p.idPostagem ? "rotate-180" : ""}`} />
+                        <ChevronDown size={14} className={`transition-transform ${aberto ? "rotate-180" : ""}`} aria-hidden="true" />
+                        {aberto ? "Fechar" : "Moderar"}
                       </button>
-
                       <button
                         type="button"
                         onClick={() => excluir(p.idPostagem, p.tituloPostagem)}
-                        disabled={processandoId === p.idPostagem}
-                        className="inline-flex h-[2.35rem] w-[2.35rem] items-center justify-center rounded-full text-ink-500 transition-colors hover:-translate-y-px hover:bg-[#FEF2F2] hover:text-[#DC2626] active:scale-[0.92] disabled:cursor-not-allowed disabled:opacity-55"
-                        title="Excluir postagem"
+                        disabled={ocupado}
+                        className={`${cls.btnPerigo} !px-3 !py-2 !text-[13px]`}
                         aria-label={`Excluir postagem ${p.tituloPostagem}`}
                       >
-                        <Trash2 size={16} />
+                        <Trash2 size={14} aria-hidden="true" /> Excluir
                       </button>
                     </div>
                   </div>
 
-                  {expandidoId === p.idPostagem && (
-                    <div className="border-t border-ink-100 bg-ink-25 px-5 py-4">
-                      {imagensPost.length > 0 && (
-                        <div className="mb-4">
-                          <div className="mb-2 flex items-center justify-between">
-                            <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-400">
-                              <Images size={13} /> Imagens ({imagensPost.length})
-                            </p>
+                  {aberto && (
+                    <div className="grid gap-5 border-t border-ink-100 bg-ink-25 p-4 sm:p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+                      {/* Imagens */}
+                      <section aria-label="Imagens da postagem">
+                        <div className="mb-2.5 flex items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-500">
+                            <Images size={13} aria-hidden="true" /> Imagens ({imagensPost.length})
+                          </p>
+                          {imagensPost.length > 0 && (
                             <button
                               type="button"
                               onClick={() => removerImagens(p)}
-                              disabled={processandoId === p.idPostagem}
+                              disabled={ocupado}
                               className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold text-red-600 hover:bg-red-50 disabled:opacity-60"
                             >
                               <ImageOff size={13} aria-hidden="true" /> Remover imagens
                             </button>
-                          </div>
-                          <div className="max-w-md">
-                            <GaleriaImagens imagens={imagensPost} titulo={p.tituloPostagem} />
-                          </div>
+                          )}
                         </div>
-                      )}
-                      <div className="mb-2.5 flex items-center justify-between">
-                        <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-400">
-                          <MessageSquare size={13} />
-                          Comentários ({comentariosPost.length})
-                        </p>
-                        <p className="flex items-center gap-1.5 text-[11px] text-ink-400">
-                          <ThumbsUp size={12} />
-                          {curtidasPost === "carregando" || curtidasPost === undefined
-                            ? "…"
-                            : curtidasPost === "erro"
-                            ? "Curtidas indisponíveis"
-                            : `${curtidasPost} curtida${curtidasPost === 1 ? "" : "s"} na postagem`}
-                        </p>
-                      </div>
+                        {imagensPost.length > 0 ? (
+                          <GaleriaImagens imagens={imagensPost} titulo={p.tituloPostagem} />
+                        ) : (
+                          <p className="rounded-xl border border-dashed border-ink-200 bg-white px-3 py-6 text-center text-[12.5px] text-ink-400">
+                            Esta postagem não tem imagens.
+                          </p>
+                        )}
+                      </section>
 
-                      {comentariosPost.length === 0 ? (
-                        <p className="text-[12.5px] text-ink-400">Nenhum comentário nesta postagem.</p>
-                      ) : (
-                        <ul className="space-y-2">
-                          {comentariosPost.map((c) => (
-                            <li key={c.idComentario} className="flex items-start justify-between gap-2 rounded-lg border border-ink-100 bg-white px-3 py-2">
-                              <div className="min-w-0">
-                                <p className="text-[11.5px] font-semibold text-ink-700">
-                                  {mapaUsuarios.get(c.usuarioId)?.nomeUsuario ?? `Usuário #${c.usuarioId}`}
-                                </p>
-                                <p className="mt-0.5 text-[12.5px] text-ink-600">{c.textoComentario}</p>
-                              </div>
-                              <button
-                                type="button"
-                                onClick={() => excluirComentarioModeracao(c.idComentario)}
-                                className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-ink-400 transition-colors hover:bg-[#FEF2F2] hover:text-[#DC2626]"
-                                title="Excluir comentário"
-                              >
-                                <Trash2 size={13} />
-                              </button>
-                            </li>
-                          ))}
-                        </ul>
-                      )}
+                      {/* Comentários */}
+                      <section aria-label="Comentários da postagem">
+                        <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                          <p className="flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-wide text-ink-500">
+                            <MessageSquare size={13} aria-hidden="true" /> Comentários ({comentariosPost.length})
+                          </p>
+                          <p className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-[11.5px] font-semibold text-ink-500 ring-1 ring-ink-100">
+                            <ThumbsUp size={12} aria-hidden="true" />
+                            {curtidasPost === "carregando" || curtidasPost === undefined
+                              ? "…"
+                              : curtidasPost === "erro"
+                                ? "Curtidas indisponíveis"
+                                : `${curtidasPost} curtida${curtidasPost === 1 ? "" : "s"}`}
+                          </p>
+                        </div>
+
+                        {comentariosPost.length === 0 ? (
+                          <p className="rounded-xl border border-dashed border-ink-200 bg-white px-3 py-6 text-center text-[12.5px] text-ink-400">
+                            Nenhum comentário nesta postagem.
+                          </p>
+                        ) : (
+                          <ul className="space-y-2">
+                            {comentariosPost.map((c) => {
+                              const autorComentario = mapaUsuarios.get(c.usuarioId);
+                              return (
+                                <li key={c.idComentario} className="flex items-start justify-between gap-3 rounded-xl border border-ink-100 bg-white px-3.5 py-2.5">
+                                  <div className="flex min-w-0 items-start gap-2.5">
+                                    <Avatar url={autorComentario?.urlImagemUsuario} nome={autorComentario?.nomeUsuario ?? "Usuário"} tamanho={26} />
+                                    <div className="min-w-0">
+                                      <p className="text-[12px] font-semibold text-ink-800">
+                                        {autorComentario?.nomeUsuario ?? `Usuário #${c.usuarioId}`}
+                                      </p>
+                                      <p className="mt-0.5 break-words text-[13px] text-ink-600">{c.textoComentario}</p>
+                                    </div>
+                                  </div>
+                                  <button
+                                    type="button"
+                                    onClick={() => excluirComentarioModeracao(c.idComentario)}
+                                    className={cls.btnIconePerigo}
+                                    title="Excluir comentário"
+                                    aria-label="Excluir comentário"
+                                  >
+                                    <Trash2 size={14} aria-hidden="true" />
+                                  </button>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+                      </section>
                     </div>
                   )}
                 </li>
               );
             })}
           </ul>
-          <Paginacao
-            pagina={paginacao.pagina}
-            totalPaginas={paginacao.totalPaginas}
-            total={paginacao.total}
-            inicio={paginacao.inicio}
-            fim={paginacao.fim}
-            tamanho={paginacao.tamanho}
-            onPagina={paginacao.irPara}
-            onTamanho={paginacao.setTamanho}
-            rotulo="postagens"
-          />
-          </>
-        )}
-      </div>
+          <div className={cls.card}>
+            <Paginacao
+              pagina={paginacao.pagina}
+              totalPaginas={paginacao.totalPaginas}
+              total={paginacao.total}
+              inicio={paginacao.inicio}
+              fim={paginacao.fim}
+              tamanho={paginacao.tamanho}
+              onPagina={paginacao.irPara}
+              onTamanho={paginacao.setTamanho}
+              rotulo="postagens"
+            />
+          </div>
+        </>
+      )}
     </>
   );
 }

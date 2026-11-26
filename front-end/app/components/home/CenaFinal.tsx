@@ -71,7 +71,7 @@ export default function CenaFinal() {
         </div>
         <p className="hx-final-link">
           <Link href="/auth/login?redirect=/feed" prefetch={false}>Ver o que estão lançando</Link>
-          <span className="hx-final-nota"> — é preciso entrar na sua conta.</span>
+          <span className="hx-final-nota">. É preciso entrar na sua conta.</span>
         </p>
       </div>
     );

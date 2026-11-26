@@ -11,6 +11,7 @@ import {
   User,
   Users,
   ShieldCheck,
+  UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import { SECOES_ADMIN } from "./AdminNav";
@@ -23,6 +24,8 @@ export interface ItemNavegacao {
   emBreve?: boolean;
   /** Mostra o contador de notificações não lidas. */
   contadorNotificacoes?: boolean;
+  /** Mostra o contador de mensagens não lidas. */
+  contadorMensagens?: boolean;
 }
 
 /** Navegação de usuários comuns (USUARIO/EMPRESA). */
@@ -30,12 +33,13 @@ export const NAV_USUARIO: ItemNavegacao[] = [
   { href: "/feed", label: "Início", icon: House },
   { href: "/explorar", label: "Explorar", icon: Compass },
   { href: "/projetos", label: "Projetos", icon: Briefcase },
+  { href: "/solicitacoes", label: "Solicitações", icon: UserPlus },
   { href: "/conexoes", label: "Conexões", icon: Users },
   { href: "/propostas", label: "Propostas", icon: HandCoins },
   { href: "/contratos", label: "Contratos", icon: FileSignature },
   { href: "/feed#criar-post", label: "Criar publicação", icon: PlusSquare },
   { href: "/notificacoes", label: "Notificações", icon: Bell, contadorNotificacoes: true },
-  { href: "/mensagens", label: "Mensagens", icon: MessageCircle, emBreve: true },
+  { href: "/mensagens", label: "Mensagens", icon: MessageCircle, contadorMensagens: true },
   { href: "/perfil", label: "Perfil", icon: User },
   { href: "/configuracoes", label: "Configurações", icon: Settings },
 ];

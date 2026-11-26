@@ -1,5 +1,7 @@
 "use client";
 
+import CabecalhoPagina from "./ui/CabecalhoPagina";
+import { Layers } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Tags, Plus, Pencil, Trash2, Loader2, ArrowLeft } from "lucide-react";
@@ -132,15 +134,16 @@ export default function TiposProjetoView() {
         {isAdmin ? "Voltar ao dashboard" : "Voltar para projetos"}
       </Link>
 
-      <div className="pb-5 mb-1">
-        <p className={cls.eyebrow}>Categorias</p>
-        <h1 className={cls.h1}>Tipos de projeto</h1>
-        <p className={`${cls.texto} mt-1.5 max-w-md`}>
-          {isAdmin
+      <CabecalhoPagina
+        icone={Layers}
+        rotulo="Categorias"
+        titulo="Tipos de projeto"
+        descricao={
+          isAdmin
             ? "Cadastre as categorias usadas ao publicar um novo projeto."
-            : "Categorias usadas ao publicar um novo projeto. Apenas administradores podem criar ou editar tipos."}
-        </p>
-      </div>
+            : "Categorias usadas ao publicar um novo projeto. Apenas administradores podem criar ou editar tipos."
+        }
+      />
 
       {isAdmin && (
         <form

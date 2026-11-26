@@ -56,8 +56,8 @@ export function itensVerificacao(dados: {
     detalhe: !dados.email
       ? "Nenhum e-mail informado."
       : dados.ativo === false
-        ? `${dados.email} — aguardando o código de verificação enviado no cadastro.`
-        : `${dados.email} — confirmado pelo código enviado no cadastro.`,
+        ? `${dados.email}, aguardando o código de verificação enviado no cadastro.`
+        : `${dados.email}, confirmado pelo código enviado no cadastro.`,
     acao: dados.email && dados.ativo === false ? { href: "/auth/verificar-conta", rotulo: "Verificar e-mail" } : undefined,
   });
 

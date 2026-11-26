@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { CircleDollarSign, ImagePlus, Loader2, Save, X } from "lucide-react";
+import { CircleDollarSign, Film, ImagePlus, Loader2, Save, X } from "lucide-react";
 import { apiDateToInput, hojeServidorInput, inputDateToApi, validarDatasProjeto } from "../lib/date";
 import { LIMITES } from "../lib/limites";
 import { isValidImageUrl } from "../lib/image";
@@ -10,7 +10,6 @@ import { mensagemErro } from "../lib/api";
 import {
   CamposFicha,
   ErrosFicha,
-  RISCO_MAX,
   USO_RECURSOS_MAX,
   camposDaFicha,
   camposFinanceirosApi,
@@ -22,14 +21,16 @@ import { TipoProjeto } from "../types/TipoProjeto";
 import { cls } from "./ui/estilos";
 import Alerta from "./ui/Alerta";
 import SeletorImagens from "./SeletorImagens";
+import SeletorVideos from "./SeletorVideos";
+import SeletorRiscos from "./projeto/SeletorRiscos";
 
 /**
  * Formulário de projeto (criação e edição). Replica as validações do ProjetoRequestDTO:
  * nome/descrição obrigatórios, início hoje ou futuro, término futuro e tipo obrigatório.
  *
- * Dados financeiros: `metaFinanceira` (obrigatória), `valorArrecadado` e `riscoProjeto` são
- * campos do DTO. Participação, investimento mínimo e uso dos recursos são opcionais e, por não
- * terem coluna no backend, ficam no fim da descrição (ver lib/fichaProjeto) sem aparecer no texto.
+ * Dados financeiros (campos do DTO): `metaFinanceira`, `investimentoMinimo` e
+ * `participacaoOferecida` (inteiro) são obrigatórios; `valorArrecadado` e `usoRecursos` são
+ * opcionais. Os riscos vêm do catálogo (`riscoProjetoIds`, obrigatório mesmo vazio).
  *
  * Imagens: na criação, o usuário pode escolher arquivos (enviados depois por
  * PUT /projeto/{id}/imagens) ou informar uma URL. Na edição, a galeria é gerenciada na
@@ -44,7 +45,7 @@ export default function FormProjeto({
 }: {
   projeto?: Projeto | null;
   tipos: TipoProjeto[];
-  onEnviar: (dados: ProjetoRequest, arquivos: File[]) => Promise<void>;
+  onEnviar: (dados: ProjetoRequest, arquivos: File[], videos: File[]) => Promise<void>;
   onCancelar: () => void;
   rotuloEnviar: string;
 }) {
@@ -56,8 +57,10 @@ export default function FormProjeto({
   const edicao = !!projeto;
   const [urlImagem, setUrlImagem] = useState("");
   const [arquivos, setArquivos] = useState<File[]>([]);
+  const [videos, setVideos] = useState<File[]>([]);
   const [ficha, setFicha] = useState<CamposFicha>(() => camposDaFicha(projeto?.ficha));
   const [errosFicha, setErrosFicha] = useState<ErrosFicha>({});
+  const [riscoIds, setRiscoIds] = useState<number[]>(() => (projeto?.riscos ?? []).map((r) => r.idRiscoProjeto));
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
 
@@ -90,6 +93,11 @@ export default function FormProjeto({
     const financeiro = validarCamposFicha(ficha);
     // metaFinanceira é @NotNull no ProjetoRequestDTO.
     if (!financeiro.erros.meta && !financeiro.ficha?.meta) financeiro.erros.meta = "Informe a meta financeira do projeto.";
+    // investimentoMinimo e participacaoOferecida também são @NotNull.
+    if (!financeiro.erros.investimentoMinimo && !financeiro.ficha?.investimentoMinimo)
+      financeiro.erros.investimentoMinimo = "Informe o investimento mínimo por aporte.";
+    if (!financeiro.erros.participacao && !financeiro.ficha?.participacao)
+      financeiro.erros.participacao = "Informe a participação oferecida aos investidores.";
     setErrosFicha(financeiro.erros);
     if (Object.keys(financeiro.erros).length > 0) {
       setErro("Revise os dados financeiros destacados.");
@@ -107,7 +115,8 @@ export default function FormProjeto({
         tipoProjetoId: Number(tipoProjetoId),
         urlImagemProjeto: edicao ? undefined : urlImagem.trim() || undefined,
         ...camposFinanceirosApi(financeiro.ficha),
-      }, edicao ? [] : arquivos);
+        riscoProjetoIds: riscoIds,
+      }, edicao ? [] : arquivos, edicao ? [] : videos);
     } catch (error) {
       setErro(mensagemErro(error, "Não foi possível salvar o projeto."));
     } finally {
@@ -217,8 +226,8 @@ export default function FormProjeto({
             <CircleDollarSign size={15} aria-hidden="true" /> Dados financeiros
           </legend>
           <p className="mb-3 text-[12.5px] text-ink-500">
-            Aparecem na página do projeto (meta, progresso da captação, risco e participação oferecida). A meta é obrigatória; deixe
-            em branco o restante que não quiser divulgar.
+            Aparecem na página do projeto (meta, progresso da captação e participação oferecida). Meta, investimento mínimo e
+            participação são obrigatórios.
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             <CampoFicha
@@ -239,7 +248,7 @@ export default function FormProjeto({
             />
             <CampoFicha
               id="participacao"
-              rotulo="Participação oferecida (%)"
+              rotulo="Participação oferecida (%) *"
               placeholder="Ex.: 15"
               valor={ficha.participacao}
               erro={errosFicha.participacao}
@@ -247,27 +256,12 @@ export default function FormProjeto({
             />
             <CampoFicha
               id="minimo"
-              rotulo="Investimento mínimo (R$)"
+              rotulo="Investimento mínimo (R$) *"
               placeholder="Ex.: 5.000,00"
               valor={ficha.investimentoMinimo}
               erro={errosFicha.investimentoMinimo}
               onChange={(v) => setFicha((f) => ({ ...f, investimentoMinimo: v }))}
             />
-            <div className="sm:col-span-2">
-              <label htmlFor="proj-ficha-risco" className={cls.label}>
-                Risco do projeto
-              </label>
-              <input
-                id="proj-ficha-risco"
-                value={ficha.risco ?? ""}
-                maxLength={RISCO_MAX}
-                onChange={(e) => setFicha((f) => ({ ...f, risco: e.target.value }))}
-                placeholder="Ex.: Médio — depende de aprovação regulatória"
-                aria-invalid={!!errosFicha.risco}
-                className={cls.input}
-              />
-              {errosFicha.risco && <p className="mt-1 text-[13px] text-red-600">{errosFicha.risco}</p>}
-            </div>
             <div className="sm:col-span-2">
               <label htmlFor="proj-ficha-uso" className={cls.label}>
                 Uso dos recursos
@@ -287,6 +281,11 @@ export default function FormProjeto({
           </div>
         </fieldset>
 
+        <fieldset className="md:col-span-2 rounded-xl border border-ink-100 p-4" disabled={salvando}>
+          <legend className="sr-only">Riscos do projeto</legend>
+          <SeletorRiscos selecionados={riscoIds} onChange={setRiscoIds} desabilitado={salvando} />
+        </fieldset>
+
         {!edicao && (
           <div className="md:col-span-2 space-y-3">
             <div>
@@ -295,6 +294,13 @@ export default function FormProjeto({
                 Imagens do projeto (opcional)
               </p>
               <SeletorImagens arquivos={arquivos} onChange={setArquivos} desabilitado={salvando} rotulo="Escolher imagens" />
+            </div>
+            <div>
+              <p className={`${cls.label} flex items-center gap-1.5`}>
+                <Film size={14} aria-hidden="true" />
+                Vídeos do projeto (opcional)
+              </p>
+              <SeletorVideos arquivos={videos} onChange={setVideos} desabilitado={salvando} />
             </div>
             {arquivos.length === 0 && (
               <div>

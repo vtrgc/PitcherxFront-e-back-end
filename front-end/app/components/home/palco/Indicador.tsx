@@ -5,7 +5,7 @@ export default function Indicador() {
       <p className="hx-indicador-texto">
         <span data-hx="ind-num">01</span>
         <span className="hx-indicador-total"> / 10</span>
-        <span className="hx-indicador-sep"> — </span>
+        <span className="hx-indicador-sep">. </span>
         <span data-hx="ind-rotulo">A ideia</span>
       </p>
       <span className="hx-indicador-trilho">

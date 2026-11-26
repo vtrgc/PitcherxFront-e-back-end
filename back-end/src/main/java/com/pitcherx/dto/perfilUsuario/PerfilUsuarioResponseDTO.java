@@ -8,8 +8,10 @@ public record PerfilUsuarioResponseDTO(
 		String linkedin,
 		String identificador,
 		String urlBanner,
+		String urlVideoPerfil,
 		Especialidade especialidade,
-		UsuarioSimples usuario
+		UsuarioSimples usuario,
+		String biografia
 		) {
 
 }

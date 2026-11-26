@@ -2,19 +2,15 @@ import { api, setToken, clearToken, ApiError } from "../lib/api";
 import { Usuario } from "../types/Usuario";
 import { UsuarioRequest } from "../types/UsuarioRequest";
 import { LoginRequest, LoginResponse } from "../types/Login";
+import { Pagina } from "../types/Conexao";
+import { normalizarPagina } from "../lib/pagina";
 
 export function listarUsuarios() {
   return api<Usuario[]>("/usuario");
 }
 
 // ---------------------------------------------------------------------------
-// GET /usuario/{id}
-// ---------------------------------------------------------------------------
-// No backend, `getUsuarioById(Long id)` NÃO tem @PathVariable: o Spring liga o
-// parâmetro `id` à query string, não ao caminho. Chamar só `/usuario/5` faz o id
-// chegar nulo e o servidor responde 500. Enviando também `?id=5` a busca funciona
-// sem alterar o backend (o segmento do caminho continua necessário para casar a rota).
-//
+// GET /usuario/{id} (dados pessoais de terceiros vêm ocultos pelo backend).
 // Como o mesmo autor aparece em vários cards (posts, comentários, respostas), as
 // buscas ficam em cache por página para não repetir a mesma requisição.
 const cacheUsuarios = new Map<number, Promise<Usuario>>();
@@ -24,7 +20,7 @@ export function buscarUsuario(id: number, { forcar = false }: { forcar?: boolean
     const emCache = cacheUsuarios.get(id);
     if (emCache) return emCache;
   }
-  const promessa = api<Usuario>(`/usuario/${id}?id=${encodeURIComponent(id)}`);
+  const promessa = api<Usuario>(`/usuario/${id}`);
   cacheUsuarios.set(id, promessa);
   promessa.catch(() => cacheUsuarios.delete(id));
   return promessa;
@@ -59,10 +55,9 @@ export async function login(data: LoginRequest) {
 }
 
 /**
- * POST /usuario/verificar-conta — confirma a conta com o código de 6 dígitos enviado por
- * e-mail no cadastro. A rota NÃO está na lista pública do SecurityConfig: exige o token
- * (o login funciona mesmo com a conta ainda não verificada). Ao verificar, o backend marca
- * a conta como verificada e ativa.
+ * POST /usuario/verificar-conta — confirma, para a conta LOGADA, o código de 6 dígitos enviado
+ * por e-mail no cadastro. Exige o token, então acontece no primeiro acesso, depois que a
+ * administração aprova a identidade (só então o login é liberado).
  */
 export async function verificarConta(codigoVerificacao: string) {
   const usuario = await api<Usuario>("/usuario/verificar-conta", {
@@ -73,19 +68,70 @@ export async function verificarConta(codigoVerificacao: string) {
   return usuario;
 }
 
+/**
+ * Cadastro em etapas (sem sessão — a conta só é ativada depois da aprovação da foto):
+ *   1. cadastrarUsuario → 2. verificarEmailCadastro → 3. enviarFotoVerificacaoSemLogin → 4. aprovação.
+ * POST /usuario/cadastro/verificar-email — confere o código enviado por e-mail. Depois de 5 erros
+ * o código é cancelado (errorCode CODIGO_BLOQUEADO) e é preciso pedir outro.
+ */
+export function verificarEmailCadastro(emailUsuario: string, codigoVerificacao: string) {
+  return api<Usuario>("/usuario/cadastro/verificar-email", {
+    method: "POST",
+    body: JSON.stringify({ emailUsuario: emailUsuario.trim(), codigoVerificacao }),
+    semAutenticacao: true,
+  });
+}
+
+/** POST /usuario/cadastro/reenviar-codigo — novo código durante o cadastro (204 sempre). */
+export async function reenviarCodigoCadastro(emailUsuario: string) {
+  await api<void>("/usuario/cadastro/reenviar-codigo", {
+    method: "POST",
+    body: JSON.stringify({ emailUsuario: emailUsuario.trim() }),
+    semAutenticacao: true,
+  });
+}
+
+/**
+ * Em que etapa do cadastro uma conta inativa parou: o login devolve 400 com um destes
+ * `errorCode` (depois de conferir a senha), e a tela leva a pessoa direto à etapa que falta.
+ */
+export type EtapaCadastroPendente =
+  | "EMAIL_NAO_VERIFICADO"
+  | "IDENTIDADE_NAO_ENVIADA"
+  | "IDENTIDADE_REPROVADA"
+  | "IDENTIDADE_EM_ANALISE"
+  | "CONTA_DESATIVADA";
+
+const ETAPAS_PENDENTES: EtapaCadastroPendente[] = [
+  "EMAIL_NAO_VERIFICADO",
+  "IDENTIDADE_NAO_ENVIADA",
+  "IDENTIDADE_REPROVADA",
+  "IDENTIDADE_EM_ANALISE",
+  "CONTA_DESATIVADA",
+];
+
+export function etapaPendenteDoErro(error: unknown): EtapaCadastroPendente | null {
+  if (!(error instanceof ApiError) || error.status !== 400) return null;
+  const codigo = String(error.payload?.errorCode ?? "");
+  if ((ETAPAS_PENDENTES as string[]).includes(codigo)) return codigo as EtapaCadastroPendente;
+  // Backend antigo: só a mensagem dizia que a conta estava inativa.
+  if (/ativad/i.test(error.payload?.message ?? "")) return "IDENTIDADE_EM_ANALISE";
+  return null;
+}
+
+/** POST /usuario/reenviar-codigo-verificacao — gera e envia por e-mail um novo código (204). */
+export async function reenviarCodigoVerificacao() {
+  await api<void>("/usuario/reenviar-codigo-verificacao", { method: "POST" });
+}
+
 export function logout() {
   clearToken();
   invalidarCacheUsuario();
 }
 
 /**
- * PUT /usuario/{id}.
- *
- * ATENÇÃO — NÃO USADO PELA INTERFACE: no backend, `UsuarioService.atualizarUsuario`
- * gera o hash BCrypt da senha e, em seguida, `usuarioMapper.updateFromDTO` copia o
- * campo `senhaUsuario` do DTO (texto puro) por cima do hash. Depois disso o login
- * (`passwordEncoder.matches`) passa a falhar para o usuário. Mantido aqui apenas
- * para referência do contrato; só deve ser usado após a correção no servidor.
+ * PUT /usuario/{id} — nome, e-mail e telefone. `senhaUsuario` é a senha ATUAL, usada pelo
+ * backend como confirmação (a troca de senha é feita em redefinirSenha).
  */
 export async function atualizarUsuario(id: number, data: UsuarioRequest) {
   const atualizado = await api<Usuario>(`/usuario/${id}`, {
@@ -145,6 +191,15 @@ export function esqueciSenha(usuarioEmail: string) {
   });
 }
 
+/** POST /usuario/validar-token — 204 se o código de redefinição vale; 400 se está errado ou expirado. */
+export function validarCodigoRedefinicao(emailUsuario: string, codigoRedefinicao: string) {
+  return api<void>("/usuario/validar-token", {
+    method: "POST",
+    body: JSON.stringify({ emailUsuario, codigoRedefinicao }),
+    semAutenticacao: true,
+  });
+}
+
 export function resetarSenha(emailUsuario: string, codigoRedefinicao: string, novaSenha: string) {
   return api<void>("/usuario/resetar-senha", {
     method: "POST",
@@ -189,3 +244,67 @@ export function adicionarRoleUsuario(idUsuario: number, idRole: number) {
     method: "POST",
   });
 }
+
+// ---------------------------------------------------------------------------
+// Verificação de identidade e nível de conta
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /usuario/{id}/comprovante-identidade (multipart, campo "arquivo", imagem).
+ * Permitido ao próprio usuário ou ao ADMIN. Volta o status para PENDENTE e conta uma
+ * tentativa (máximo de 5 após reprovação).
+ */
+export async function enviarComprovanteIdentidade(id: number, arquivo: File) {
+  const formData = new FormData();
+  formData.append("arquivo", arquivo);
+  const r = await api<Usuario>(`/usuario/${id}/comprovante-identidade`, { method: "POST", body: formData, timeoutMs: 120000 });
+  invalidarCacheUsuario(id);
+  return r;
+}
+
+/**
+ * POST /usuario/cadastro/comprovante-identidade (multipart: emailUsuario, senhaUsuario, arquivo).
+ * Para quem ainda não consegue entrar — conta nova aguardando aprovação ou reprovada —, que por
+ * isso não tem token para usar o endpoint acima. Recusado quando a conta já está ativa.
+ */
+export async function enviarFotoVerificacaoSemLogin(emailUsuario: string, senhaUsuario: string, arquivo: File) {
+  const formData = new FormData();
+  formData.append("emailUsuario", emailUsuario.trim());
+  formData.append("senhaUsuario", senhaUsuario);
+  formData.append("arquivo", arquivo);
+  return api<Usuario>("/usuario/cadastro/comprovante-identidade", { method: "POST", body: formData, timeoutMs: 120000 });
+}
+
+/** GET /usuario/admin/identidade-pendentes (Page<UsuarioResponseDTO>). */
+export async function listarIdentidadesPendentes(page = 0, size = 20): Promise<Pagina<Usuario>> {
+  return normalizarPagina<Usuario>(await api<unknown>(`/usuario/admin/identidade-pendentes?page=${page}&size=${size}`));
+}
+
+/** POST /usuario/admin/analise-identidade/{idUsuario} — APROVADA ativa a conta; REPROVADA exige justificativa. */
+export async function analisarIdentidade(idUsuario: number, status: "APROVADA" | "REPROVADA", justificativa?: string) {
+  const r = await api<Usuario>(`/usuario/admin/analise-identidade/${idUsuario}`, {
+    method: "POST",
+    body: JSON.stringify({ status, justificativa: justificativa?.trim() || undefined }),
+  });
+  invalidarCacheUsuario(idUsuario);
+  return r;
+}
+
+/** PUT /usuario/admin/nivel-conta/{idUsuario} — { nivelId }. */
+export async function alterarNivelConta(idUsuario: number, nivelId: number) {
+  const r = await api<Usuario>(`/usuario/admin/nivel-conta/${idUsuario}`, {
+    method: "PUT",
+    body: JSON.stringify({ nivelId }),
+  });
+  invalidarCacheUsuario(idUsuario);
+  return r;
+}
+
+export const ROTULO_STATUS_IDENTIDADE: Record<string, string> = {
+  PENDENTE: "Em análise",
+  APROVADA: "Aprovada",
+  REPROVADA: "Reprovada",
+};
+
+/** Limite de reenvios do comprovante após reprovação (UsuarioService). */
+export const LIMITE_TENTATIVAS_IDENTIDADE = 5;

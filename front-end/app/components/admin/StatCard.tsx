@@ -47,7 +47,7 @@ export default function StatCard({
 
           {!loading && (
             <p className={`mt-0.5 text-[0.6875rem] leading-snug sm:truncate ${indisponivel ? "italic text-ink-400" : "text-ink-400"}`}>
-              {indisponivel ? "Não disponível na API" : sublabel}
+              {indisponivel ? "Não disponível" : sublabel}
             </p>
           )}
         </div>

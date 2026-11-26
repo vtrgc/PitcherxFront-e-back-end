@@ -10,13 +10,11 @@ import "./globals.css";
 import { AuthProvider } from "./context/AuthContext";
 import { FeedbackProvider } from "./components/ui/FeedbackProvider";
 import { NotificacoesProvider } from "./context/NotificacoesContext";
+import { MensagensProvider } from "./context/MensagensContext";
 
 export const metadata: Metadata = {
-  title: "PitcherX — Conecte ideias a oportunidades",
+  title: "PitcherX. Conecte ideias a oportunidades",
   description: "PitcherX é a plataforma que conecta criadores de projetos a profissionais, propostas e contratos em um só lugar.",
-  icons: {
-    icon: "/favicon.ico",
-  },
 };
 
 export default function RootLayout({
@@ -29,7 +27,9 @@ export default function RootLayout({
       <body className="min-h-full flex flex-col font-sans">
         <AuthProvider>
           <NotificacoesProvider>
-            <FeedbackProvider>{children}</FeedbackProvider>
+            <MensagensProvider>
+              <FeedbackProvider>{children}</FeedbackProvider>
+            </MensagensProvider>
           </NotificacoesProvider>
         </AuthProvider>
       </body>

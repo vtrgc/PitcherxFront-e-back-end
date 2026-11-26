@@ -1,10 +1,12 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Users, Briefcase, Building2 } from "lucide-react";
+import { Users, Briefcase, Building2, Compass } from "lucide-react";
 
 import PageShell from "../components/PageShell";
+import Recomendacoes from "../components/projeto/Recomendacoes";
 import SearchBar from "../components/SearchBar";
 import EmptyState from "../components/EmptyState";
 import { CardGridSkeleton } from "../components/Skeleton";
@@ -198,10 +200,12 @@ export default function Explorar() {
 
   return (
     <PageShell>
-      <div className="pb-5 mb-1">
-        <p className={cls.eyebrow}>Descubra</p>
-        <h1 className={cls.h1}>Pessoas e projetos em destaque</h1>
-      </div>
+      <CabecalhoPagina
+        icone={Compass}
+        rotulo="Descubra"
+        titulo="Pessoas e projetos em destaque"
+        descricao="Encontre profissionais, empresas e projetos para se conectar."
+      />
 
       <SearchBar
         value={busca}
@@ -269,6 +273,8 @@ export default function Explorar() {
           )}
         </div>
       </div>
+
+      {aba === "projetos" && <Recomendacoes />}
 
       {erros.length > 0 && (
         <Alerta titulo="Alguns dados não puderam ser carregados" onTentarNovamente={carregar}>
@@ -345,7 +351,7 @@ export default function Explorar() {
                   {projeto.descricaoProjeto}
                 </p>
                 <p className="text-[0.75rem] text-ink-400 mt-2">
-                  {tipoMap.get(projeto.tipoProjetoId) ?? "Projeto"} · {projeto.dataInicioProjeto} — {projeto.dataFimProjeto}
+                  {tipoMap.get(projeto.tipoProjetoId) ?? "Projeto"} · {projeto.dataInicioProjeto} até {projeto.dataFimProjeto}
                 </p>
                 <ResumoFinanceiroMini ficha={projeto.ficha} className="mt-2 max-w-md" />
               </div>
