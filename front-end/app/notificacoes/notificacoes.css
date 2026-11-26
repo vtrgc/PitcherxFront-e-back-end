@@ -1,0 +1,47 @@
+/* ==========================================================================
+   Notificações — prefixo nt-. Central de atividade do PitcherX: cabeçalho com
+   aurora roxa, cartões por assunto e marcador pulsante para as não lidas.
+   ========================================================================== */
+
+@keyframes ntPulso {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+.nt-pulso {
+  animation: ntPulso 1.6s ease-in-out infinite;
+}
+
+@keyframes ntEntrada {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.nt-cartao {
+  animation: ntEntrada 0.28s ease-out both;
+}
+
+/* Grade discreta no cabeçalho (pontos), por cima da aurora */
+.nt-hero {
+  background-color: #170b2e;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px),
+    radial-gradient(60% 80% at 10% 0%, rgba(157, 111, 255, 0.55) 0%, rgba(157, 111, 255, 0) 60%),
+    radial-gradient(50% 70% at 95% 20%, rgba(245, 18, 125, 0.3) 0%, rgba(245, 18, 125, 0) 60%),
+    radial-gradient(80% 90% at 50% 120%, rgba(86, 19, 190, 0.7) 0%, rgba(86, 19, 190, 0) 60%);
+  background-size: 18px 18px, auto, auto, auto;
+}
+
+/* Rolagem horizontal dos filtros no celular, sem barra aparente */
+.nt-faixa {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.nt-faixa::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-pulso,
+  .nt-cartao {
+    animation: none;
+  }
+}

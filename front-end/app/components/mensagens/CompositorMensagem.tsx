@@ -141,18 +141,21 @@ export default function CompositorMensagem({
   }
 
   const barra = editando ? (
-    <div className="flex items-center gap-3 rounded-t-xl border-l-4 border-brand-500 bg-white/95 px-3 py-2">
-      <PenLine size={16} className="shrink-0 text-brand-600" aria-hidden="true" />
+    <div className="mb-2 flex items-center gap-3 rounded-2xl border border-brand-100 bg-brand-50 px-3 py-2">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-600 text-white">
+        <PenLine size={15} aria-hidden="true" />
+      </span>
       <div className="min-w-0 flex-1">
         <p className="text-[12.5px] font-bold text-brand-700">Editando mensagem</p>
         <p className="truncate text-[12.5px] text-ink-500">{editando.conteudo || "Foto"}</p>
       </div>
-      <button type="button" onClick={onCancelarEdicao} className="rounded-full p-1.5 text-ink-500 hover:bg-ink-50" aria-label="Cancelar edição">
+      <button type="button" onClick={onCancelarEdicao} className="rounded-lg p-1.5 text-ink-500 hover:bg-white" aria-label="Cancelar edição">
         <X size={16} aria-hidden="true" />
       </button>
     </div>
   ) : respostaA ? (
-    <div className={`flex items-center gap-3 rounded-t-xl border-l-4 bg-white/95 px-3 py-2 ${respostaA.minha ? "border-brand-500" : "border-accent-500"}`}>
+    <div className="mb-2 flex items-center gap-3 rounded-2xl border border-ink-100 bg-ink-25 px-3 py-2">
+      <span className={`h-9 w-1 shrink-0 rounded-full ${respostaA.minha ? "bg-brand-500" : "bg-accent-500"}`} aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p className={`text-[12.5px] font-bold ${respostaA.minha ? "text-brand-700" : "text-accent-600"}`}>
           Respondendo a {respostaA.minha ? "você" : nomeAutorResposta}
@@ -162,7 +165,7 @@ export default function CompositorMensagem({
           {respostaA.conteudo || (respostaA.urlImagem || respostaA.previaLocal ? "Foto" : "")}
         </p>
       </div>
-      <button type="button" onClick={onCancelarResposta} className="rounded-full p-1.5 text-ink-500 hover:bg-ink-50" aria-label="Cancelar resposta">
+      <button type="button" onClick={onCancelarResposta} className="rounded-lg p-1.5 text-ink-500 hover:bg-white" aria-label="Cancelar resposta">
         <X size={16} aria-hidden="true" />
       </button>
     </div>
@@ -170,7 +173,7 @@ export default function CompositorMensagem({
 
   return (
     <form
-      className="relative bg-[#F7F4FD] px-2 py-2 sm:px-4"
+      className="relative border-t border-ink-100 bg-white px-2.5 py-2.5 sm:px-4 sm:py-3"
       onSubmit={(e) => {
         e.preventDefault();
         enviar();
@@ -195,12 +198,12 @@ export default function CompositorMensagem({
 
       {barra}
       <div className="flex items-end gap-1.5">
-        <div className={`flex min-w-0 flex-1 items-end gap-0.5 bg-white px-1.5 py-1 shadow-sm ${barra ? "rounded-b-2xl" : "rounded-3xl"}`}>
+        <div className="flex min-w-0 flex-1 items-end gap-0.5 rounded-2xl border border-ink-100 bg-ink-25 px-1.5 py-1 transition-[border-color,box-shadow,background-color] focus-within:border-brand-300 focus-within:bg-white focus-within:shadow-[0_0_0_4px_rgba(124,60,245,0.1)]">
           <button
             type="button"
             onMouseDown={(e) => e.stopPropagation()}
             onClick={() => setEmojiAberto((v) => !v)}
-            className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-ink-50 hover:text-brand-700"
+            className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-brand-50 hover:text-brand-700"
             aria-label="Emojis"
             aria-expanded={emojiAberto}
           >
@@ -210,7 +213,7 @@ export default function CompositorMensagem({
             <button
               type="button"
               onClick={() => arquivoRef.current?.click()}
-              className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-ink-500 transition-colors hover:bg-ink-50 hover:text-brand-700"
+              className="mb-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-ink-500 transition-colors hover:bg-brand-50 hover:text-brand-700"
               aria-label="Enviar foto"
               title="Enviar foto"
             >
@@ -249,14 +252,14 @@ export default function CompositorMensagem({
               }
             }}
             rows={1}
-            placeholder={editando ? "Edite a mensagem" : "Digite uma mensagem"}
+            placeholder={editando ? "Edite a mensagem" : `Escreva para ${nome.split(" ")[0]}…`}
             className="mx-rolagem max-h-[150px] min-h-[2.5rem] flex-1 resize-none bg-transparent px-1.5 py-2 text-[15px] leading-6 text-ink-900 outline-none placeholder:text-ink-400"
           />
         </div>
         <button
           type="submit"
           disabled={(vazio && !editando) || salvando}
-          className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_4px_12px_-4px_rgba(107,33,224,0.7)] transition-all hover:bg-brand-700 active:scale-95 disabled:bg-ink-300 disabled:shadow-none"
+          className="mb-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-glow-lg transition-all hover:-translate-y-px active:scale-95 disabled:translate-y-0 disabled:bg-none disabled:bg-ink-200 disabled:text-ink-400 disabled:shadow-none"
           aria-label={editando ? "Salvar edição" : "Enviar mensagem"}
         >
           {salvando ? (

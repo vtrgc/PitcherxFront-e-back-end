@@ -77,11 +77,11 @@ export default function PainelContatos({
 
   return (
     <div className="mx-deslizar flex h-full min-h-0 flex-col bg-white">
-      <header className="flex items-center gap-2 bg-brand-gradient px-3 pb-4 pt-4 text-white">
+      <header className="mx-cabecalho flex items-center gap-2 px-3 pb-4 pt-4 text-white">
         <button
           type="button"
           onClick={onVoltar}
-          className="flex h-9 w-9 items-center justify-center rounded-full transition-colors hover:bg-white/15"
+          className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 transition-colors hover:bg-white/20"
           aria-label="Voltar para as conversas"
         >
           <ArrowLeft size={19} aria-hidden="true" />
@@ -95,7 +95,7 @@ export default function PainelContatos({
         </div>
       </header>
 
-      <div className="space-y-2.5 border-b border-ink-100 px-3 py-3">
+      <div className="space-y-2.5 px-3 py-3">
         <label className="relative block">
           <span className="sr-only">Buscar contato pelo nome</span>
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" aria-hidden="true" />
@@ -104,29 +104,29 @@ export default function PainelContatos({
             value={busca}
             onChange={(e) => setBusca(e.target.value)}
             placeholder="Buscar seguidor ou conexão"
-            className="w-full rounded-full bg-ink-50 py-2 pl-9 pr-3 text-[13.5px] text-ink-900 outline-none transition-colors placeholder:text-ink-400 focus:bg-white focus:ring-2 focus:ring-brand-200"
+            className="w-full rounded-xl border border-ink-100 bg-ink-25 py-2 pl-9 pr-3 text-[13.5px] text-ink-900 outline-none transition-colors placeholder:text-ink-400 focus:border-brand-300 focus:bg-white focus:ring-2 focus:ring-brand-100"
             autoFocus
           />
         </label>
-        <div className="flex gap-1.5" role="group" aria-label="Filtrar contatos">
+        <div className="flex rounded-xl bg-ink-50 p-1" role="group" aria-label="Filtrar contatos">
           {chips.map((c) => (
             <button
               key={c.chave}
               type="button"
               onClick={() => setFiltro(c.chave)}
               aria-pressed={filtro === c.chave}
-              className={`rounded-full px-3 py-1 text-[12.5px] font-semibold transition-colors ${
-                filtro === c.chave ? "bg-brand-600 text-white" : "bg-ink-50 text-ink-600 hover:bg-ink-100"
+              className={`flex-1 rounded-lg px-2 py-1.5 text-[12.5px] font-bold transition-colors ${
+                filtro === c.chave ? "bg-white text-brand-700 shadow-xs" : "text-ink-500 hover:text-ink-800"
               }`}
             >
               {c.titulo}
-              {contatos !== null && <span className={filtro === c.chave ? "text-white/80" : "text-ink-400"}> {c.total}</span>}
+              {contatos !== null && <span className={filtro === c.chave ? "text-brand-400" : "text-ink-400"}> {c.total}</span>}
             </button>
           ))}
         </div>
       </div>
 
-      <div className="mx-rolagem min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-rolagem min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {erro ? (
           <div className="p-4">
             <Alerta onTentarNovamente={onTentarNovamente}>{erro}</Alerta>
@@ -145,7 +145,7 @@ export default function PainelContatos({
           </ul>
         ) : lista.length === 0 ? (
           <div className="flex flex-col items-center px-6 py-12 text-center">
-            <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600" aria-hidden="true">
+            <span className="mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-glow" aria-hidden="true">
               <Users size={26} />
             </span>
             <p className="font-display text-[15px] font-bold text-ink-900">Nenhum contato ainda</p>
@@ -162,8 +162,9 @@ export default function PainelContatos({
           <nav aria-label="Contatos">
             {grupos.map(([letra, pessoas]) => (
               <section key={letra} aria-label={`Letra ${letra}`}>
-                <h3 className="sticky top-0 z-[1] bg-white/95 px-4 pb-1 pt-3 text-[12px] font-bold uppercase tracking-wide text-brand-600 backdrop-blur">
-                  {letra}
+                <h3 className="sticky top-0 z-[1] flex items-center gap-2 bg-white/95 px-3 pb-1 pt-3 backdrop-blur">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-50 text-[11.5px] font-bold text-brand-700">{letra}</span>
+                  <span className="h-px flex-1 bg-ink-100" aria-hidden="true" />
                 </h3>
                 <ul>
                   {pessoas.map((c) => (
@@ -171,10 +172,10 @@ export default function PainelContatos({
                       <Link
                         href={linkConversa(c)}
                         onClick={onEscolher}
-                        className="group flex items-center gap-3 px-4 py-2.5 transition-colors hover:bg-ink-25"
+                        className="group flex items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-brand-50/60"
                       >
-                        <AvatarPresenca url={c.urlImagemUsuario} nome={c.nomeUsuario} tamanho={44} online={c.online} />
-                        <div className="min-w-0 flex-1 border-b border-ink-50 pb-2.5 group-last:border-b-0">
+                        <AvatarPresenca url={c.urlImagemUsuario} nome={c.nomeUsuario} tamanho={42} online={c.online} />
+                        <div className="min-w-0 flex-1">
                           <p className="truncate text-[14.5px] font-semibold text-ink-900">{c.nomeUsuario}</p>
                           <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12px] text-ink-500">
                             <span
@@ -184,12 +185,12 @@ export default function PainelContatos({
                             >
                               {rotuloVinculo(c)}
                             </span>
-                            <span className={`truncate ${c.online ? "font-semibold text-[#15803D]" : ""}`}>{textoPresenca(c)}</span>
+                            <span className={`truncate ${c.online ? "font-semibold text-emerald-700" : ""}`}>{textoPresenca(c)}</span>
                           </p>
                         </div>
                         <MessageCircle
                           size={17}
-                          className="shrink-0 text-ink-300 transition-colors group-hover:text-brand-600"
+                          className="shrink-0 rounded-lg text-ink-300 transition-colors group-hover:text-brand-600"
                           aria-label={c.conversaId ? "Abrir conversa" : "Começar conversa"}
                         />
                       </Link>

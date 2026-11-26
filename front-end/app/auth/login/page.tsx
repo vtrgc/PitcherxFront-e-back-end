@@ -9,6 +9,8 @@ import { ApiError, NetworkError } from "../../lib/api";
 import { caminhoInternoSeguro } from "../../lib/image";
 import { PARAMETRO_OUTRA_CONTA } from "../../lib/sessaoAba";
 import { etapaPendenteDoErro } from "../../services/usuario.service";
+import { buscarPerfilDoUsuario } from "../../services/perfilUsuario.service";
+import { caminhoInformacoesPessoais, precisaInformacoesPessoais } from "../../lib/primeiroAcesso";
 import AuthShell from "../../components/auth/AuthShell";
 import AuthField from "../../components/auth/AuthField";
 import AuthButton from "../../components/auth/AuthButton";
@@ -77,6 +79,11 @@ function LoginConteudo() {
       }
 
       const admin = usuario.roles?.includes("ADMIN");
+      // Primeiro acesso depois da aprovação da foto: etapa de informações pessoais do cadastro.
+      if (!admin && (await precisaInformacoesPessoais(usuario.idUsuario, buscarPerfilDoUsuario))) {
+        router.replace(caminhoInformacoesPessoais(destino));
+        return;
+      }
       router.replace(admin ? "/admin" : destino || "/feed");
     } catch (error) {
       // A senha conferiu, mas a conta ainda não está ativa: o backend diz em que etapa do

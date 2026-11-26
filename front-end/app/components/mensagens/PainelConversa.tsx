@@ -10,6 +10,7 @@ import {
   ImagePlus,
   Loader2,
   Lock,
+  ShieldCheck,
   Search,
   SendHorizontal,
   UserRound,
@@ -306,16 +307,28 @@ export default function PainelConversa({
       }}
     >
       {/* Cabeçalho */}
-      <header className="z-10 flex items-center gap-2 border-b border-ink-100 bg-white px-2 py-2 sm:px-4">
+      <header className="z-10 flex items-center gap-2 border-b border-ink-100 bg-white/90 px-2 py-2.5 backdrop-blur sm:px-4">
         <button type="button" onClick={onVoltar} className={`${cls.btnIcone} md:hidden`} aria-label="Voltar para as conversas">
           <ArrowLeft size={19} aria-hidden="true" />
         </button>
         <Link href={`/perfil/${participante.idUsuario}`} className="flex min-w-0 flex-1 items-center gap-3 rounded-lg py-0.5 hover:opacity-90">
           <AvatarPresenca url={participante.urlImagemUsuario} nome={nome} tamanho={42} online={!!pessoa.online && podeEnviar} />
           <div className="min-w-0">
-            <p className="truncate text-[15.5px] font-bold leading-tight text-ink-900">{nome}</p>
-            <p className={`truncate text-[12.5px] leading-tight ${pessoa.online && podeEnviar ? "font-medium text-[#15803D]" : "text-ink-500"}`} aria-live="polite">
-              {conversa.digitando ? <Digitando /> : presencaTexto || " "}
+            <p className="font-display truncate text-[15.5px] font-bold leading-tight text-ink-900">{nome}</p>
+            <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[12.5px] leading-tight text-ink-500" aria-live="polite">
+              {conversa.digitando ? (
+                <Digitando />
+              ) : pessoa.online && podeEnviar ? (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-emerald-700">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" /> {presencaTexto}
+                </span>
+              ) : !podeEnviar ? (
+                <span className="inline-flex items-center gap-1 font-semibold">
+                  <Lock size={11} aria-hidden="true" /> {presencaTexto}
+                </span>
+              ) : (
+                <span className="truncate">{presencaTexto || "\u00a0"}</span>
+              )}
             </p>
           </div>
         </Link>
@@ -338,7 +351,7 @@ export default function PainelConversa({
       </header>
 
       {buscaAberta && (
-        <div className="z-10 flex items-center gap-2 border-b border-ink-100 bg-white px-3 py-2">
+        <div className="z-10 flex items-center gap-2 border-b border-ink-100 bg-brand-50/70 px-3 py-2">
           <label className="relative flex-1">
             <span className="sr-only">Buscar mensagem</span>
             <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" aria-hidden="true" />
@@ -353,7 +366,7 @@ export default function PainelConversa({
                 } else if (e.key === "Escape") setBuscaAberta(false);
               }}
               placeholder="Buscar nas mensagens carregadas"
-              className="w-full rounded-full bg-ink-50 py-1.5 pl-8 pr-3 text-[13.5px] outline-none focus:bg-white focus:ring-2 focus:ring-brand-200"
+              className="w-full rounded-xl border border-ink-100 bg-white py-1.5 pl-8 pr-3 text-[13.5px] outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
               autoFocus
             />
           </label>
@@ -380,12 +393,12 @@ export default function PainelConversa({
 
       {/* Histórico */}
       <div className="mx-fundo relative min-h-0 flex-1">
-        <div ref={rolagemRef} onScroll={aoRolar} className="mx-rolagem h-full overflow-y-auto px-3 pb-3 pt-2 sm:px-[6%]">
+        <div ref={rolagemRef} onScroll={aoRolar} className="mx-rolagem h-full overflow-y-auto px-3 pb-4 pt-2 sm:px-[5%] xl:px-[8%]">
           {conversa.carregando ? (
             <div className="space-y-3 pt-4" aria-label="Carregando mensagens">
               {[44, 60, 36, 52, 30].map((w, i) => (
                 <div key={i} className={`flex ${i % 2 ? "justify-end" : "justify-start"}`}>
-                  <div className={`${cls.skeleton} h-10 rounded-xl`} style={{ width: `${w}%` }} />
+                  <div className={`${cls.skeleton} h-10 rounded-[20px]`} style={{ width: `${w}%` }} />
                 </div>
               ))}
             </div>
@@ -401,17 +414,20 @@ export default function PainelConversa({
                     type="button"
                     onClick={voltarAoTopo}
                     disabled={conversa.carregandoAnteriores}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-ink-700 shadow-sm hover:bg-ink-25"
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-brand-100 bg-white px-3.5 py-1.5 text-[12.5px] font-semibold text-brand-700 shadow-sm hover:bg-brand-50"
                   >
                     {conversa.carregandoAnteriores && <Loader2 size={14} className="animate-spin" aria-hidden="true" />}
                     Carregar mensagens anteriores
                   </button>
                 </div>
               ) : (
-                <div className="flex justify-center pb-2 pt-3">
-                  <p className="flex max-w-md items-start gap-1.5 rounded-lg bg-[#FFF6D9] px-3 py-1.5 text-center text-[12px] leading-snug text-[#6B5A1E] shadow-sm">
-                    <Lock size={12} className="mt-0.5 shrink-0" aria-hidden="true" />
-                    Somente você e {primeiroNome(nome)} podem ver esta conversa. Nem a administração tem acesso.
+                <div className="flex justify-center pb-2 pt-4">
+                  <p className="flex max-w-md items-start gap-2 rounded-2xl border border-brand-100 bg-white/85 px-3.5 py-2 text-left text-[12px] leading-snug text-ink-600 shadow-[0_6px_18px_-14px_rgba(86,19,190,0.6)] backdrop-blur">
+                    <ShieldCheck size={15} className="mt-px shrink-0 text-brand-600" aria-hidden="true" />
+                    <span>
+                      <strong className="font-semibold text-ink-800">Conversa privada.</strong> Somente você e {primeiroNome(nome)} podem ver esta
+                      conversa. Nem a administração tem acesso.
+                    </span>
                   </p>
                 </div>
               )}
@@ -419,7 +435,7 @@ export default function PainelConversa({
               {mensagens.length === 0 && (
                 <div className="flex flex-col items-center px-6 py-10 text-center">
                   <AvatarPresenca url={participante.urlImagemUsuario} nome={nome} tamanho={80} online={!!pessoa.online && podeEnviar} />
-                  <p className="mt-3 font-display text-[16px] font-bold text-ink-900">{nome}</p>
+                  <p className="mt-3 font-display text-[17px] font-bold text-ink-900">{nome}</p>
                   <p className="mt-1 max-w-sm text-[13px] leading-5 text-ink-500">
                     {podeEnviar ? "Diga oi! 👋 Envie a primeira mensagem para começar a conversa." : "Ainda não há mensagens nesta conversa."}
                   </p>
@@ -432,18 +448,27 @@ export default function PainelConversa({
                 const novoDia = !anterior || chaveDia(anterior.dataEnvio) !== chaveDia(m.dataEnvio);
                 const naoLidasAqui = m.idMensagem === conversa.primeiraNaoLidaId && !m.minha;
                 const inicioGrupo = novoDia || naoLidasAqui || !anterior || anterior.minha !== m.minha;
+                const proximaNovoDia = !!proxima && chaveDia(proxima.dataEnvio) !== chaveDia(m.dataEnvio);
+                const proximaNaoLida = !!proxima && proxima.idMensagem === conversa.primeiraNaoLidaId && !proxima.minha;
+                const fimGrupo = !proxima || proxima.minha !== m.minha || proximaNovoDia || proximaNaoLida;
                 return (
                   <Fragment key={m.chaveCliente ?? m.idMensagem}>
                     {novoDia && (
-                      <div className="sticky top-1 z-[6] flex justify-center py-2" role="separator">
-                        <span className="rounded-lg bg-white/95 px-3 py-1 text-[12px] font-semibold text-ink-600 shadow-sm">{rotuloDia(m.dataEnvio)}</span>
+                      <div className="sticky top-1 z-[6] flex items-center justify-center gap-3 py-2.5" role="separator">
+                        <span className="hidden h-px w-12 bg-gradient-to-l from-brand-200 to-transparent sm:block" aria-hidden="true" />
+                        <span className="rounded-full border border-brand-100 bg-white/95 px-3 py-1 text-[11.5px] font-bold uppercase tracking-[0.08em] text-brand-700 shadow-sm backdrop-blur">
+                          {rotuloDia(m.dataEnvio)}
+                        </span>
+                        <span className="hidden h-px w-12 bg-gradient-to-r from-brand-200 to-transparent sm:block" aria-hidden="true" />
                       </div>
                     )}
                     {naoLidasAqui && (
-                      <div ref={divisorRef} className="my-2 flex justify-center bg-white/60 py-1" role="separator">
-                        <span className="rounded-full bg-white px-3 py-0.5 text-[12px] font-bold text-brand-700 shadow-sm">
+                      <div ref={divisorRef} className="my-3 flex items-center gap-3" role="separator">
+                        <span className="h-px flex-1 bg-accent-300" aria-hidden="true" />
+                        <span className="rounded-full bg-accent-500 px-3 py-0.5 text-[11.5px] font-bold text-white shadow-glow-flare">
                           {conversa.naoLidasAoAbrir > 1 ? `${conversa.naoLidasAoAbrir} mensagens não lidas` : "1 mensagem não lida"}
                         </span>
+                        <span className="h-px flex-1 bg-accent-300" aria-hidden="true" />
                       </div>
                     )}
                     <div
@@ -457,6 +482,7 @@ export default function PainelConversa({
                         mensagem={m}
                         participante={participante}
                         inicioGrupo={inicioGrupo}
+                        fimGrupo={fimGrupo}
                         podeInteragir={podeEnviar}
                         termoBusca={buscaAberta ? termo : undefined}
                         menuParaCima={!proxima || i >= mensagens.length - 3}
@@ -476,8 +502,8 @@ export default function PainelConversa({
               })}
 
               {conversa.digitando && podeEnviar && (
-                <div className="mt-2.5 flex justify-start" aria-hidden="true">
-                  <div className="mx-balao mx-balao--rabo-esq mx-entrada rounded-[10px] bg-white px-3.5 py-3 text-ink-400">
+                <div className="mt-3.5 flex justify-start" aria-hidden="true">
+                  <div className="mx-balao mx-balao--dele mx-balao--fim-dele mx-entrada px-4 py-3 text-brand-400">
                     <span className="mx-pontos">
                       <span />
                       <span />
@@ -494,12 +520,12 @@ export default function PainelConversa({
           <button
             type="button"
             onClick={() => irParaOFim(true)}
-            className="mx-surgir absolute bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white text-ink-600 shadow-popover transition-colors hover:text-brand-700"
+            className="mx-surgir absolute bottom-4 right-4 z-10 flex h-11 w-11 items-center justify-center rounded-2xl border border-brand-100 bg-white text-brand-700 shadow-popover transition-colors hover:bg-brand-50"
             aria-label={novasAbaixo ? `${novasAbaixo} mensagens novas. Ir para o fim` : "Ir para o fim da conversa"}
           >
             <ChevronDown size={22} aria-hidden="true" />
             {novasAbaixo > 0 && (
-              <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-brand-600 px-1 text-[11px] font-bold text-white">
+              <span className="absolute -top-1.5 -left-1.5 flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-accent-500 px-1 text-[11px] font-bold text-white">
                 {novasAbaixo}
               </span>
             )}
@@ -535,8 +561,10 @@ export default function PainelConversa({
           onEditarUltima={editarUltima}
         />
       ) : (
-        <div className="flex items-start gap-3 border-t border-ink-100 bg-ink-25 px-5 py-4" role="note">
-          <Lock size={18} className="mt-0.5 shrink-0 text-ink-500" aria-hidden="true" />
+        <div className="m-3 flex items-start gap-3 rounded-2xl border border-ink-100 bg-white px-4 py-3.5 shadow-sm sm:mx-5" role="note">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink-50 text-ink-500">
+            <Lock size={16} aria-hidden="true" />
+          </span>
           <div className="text-[13px] leading-5 text-ink-700">
             <p>{explicacaoSituacao(situacao, nome, motivo)}</p>
             <Link href={`/perfil/${participante.idUsuario}`} className="mt-1 inline-block font-semibold text-brand-700 hover:underline">
@@ -575,7 +603,7 @@ function PreviaFoto({ url, nome, onCancelar, onEnviar }: { url: string; nome: st
     return () => document.removeEventListener("keydown", tecla);
   }, [onCancelar]);
   return (
-    <div className="mx-surgir absolute inset-0 z-30 flex flex-col bg-[#EFEAF8]" role="dialog" aria-label="Enviar foto">
+    <div className="mx-surgir mx-fundo absolute inset-0 z-30 flex flex-col" role="dialog" aria-label="Enviar foto">
       <div className="flex items-center gap-2 px-3 py-3">
         <button type="button" onClick={onCancelar} className={cls.btnIcone} aria-label="Cancelar envio da foto">
           <X size={20} aria-hidden="true" />
@@ -584,7 +612,7 @@ function PreviaFoto({ url, nome, onCancelar, onEnviar }: { url: string; nome: st
       </div>
       <div className="flex min-h-0 flex-1 items-center justify-center p-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt="Prévia da foto" className="max-h-full max-w-full rounded-xl object-contain shadow-lg" />
+        <img src={url} alt="Prévia da foto" className="max-h-full max-w-full rounded-3xl border-4 border-white object-contain shadow-[0_24px_50px_-24px_rgba(86,19,190,0.6)]" />
       </div>
       <form
         className="flex items-center gap-2 px-3 pb-4 sm:px-8"
@@ -601,12 +629,12 @@ function PreviaFoto({ url, nome, onCancelar, onEnviar }: { url: string; nome: st
           value={legenda}
           onChange={(e) => setLegenda(e.target.value.slice(0, 2000))}
           placeholder="Adicione uma legenda…"
-          className="min-w-0 flex-1 rounded-full bg-white px-4 py-3 text-[15px] text-ink-900 shadow-sm outline-none focus:ring-2 focus:ring-brand-200"
+          className="min-w-0 flex-1 rounded-2xl border border-ink-100 bg-white px-4 py-3 text-[15px] text-ink-900 shadow-sm outline-none focus:border-brand-300 focus:ring-2 focus:ring-brand-100"
           autoFocus
         />
         <button
           type="submit"
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white shadow-[0_4px_12px_-4px_rgba(107,33,224,0.7)] hover:bg-brand-700"
+          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-glow-lg transition-transform hover:-translate-y-px active:scale-95"
           aria-label="Enviar foto"
         >
           <SendHorizontal size={20} aria-hidden="true" />
@@ -671,7 +699,7 @@ function DadosMensagem({ mensagem: m }: { mensagem: MensagemNaTela }) {
   ];
   return (
     <div>
-      <div className="mb-4 rounded-xl bg-[#E9DEFF] px-3 py-2 text-[14px] text-ink-900">
+      <div className="mx-balao mx-balao--minha mx-balao--fim-minha mb-4 ml-auto w-fit max-w-full px-3.5 py-2 text-[14px]">
         {m.conteudo || (m.urlImagem ? "📷 Foto" : "")}
       </div>
       <ul className="divide-y divide-ink-100">

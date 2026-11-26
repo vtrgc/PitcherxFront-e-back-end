@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Camera, Check, Clock, KeyRound, MailCheck, PartyPopper, ShieldCheck, UserRound } from "lucide-react";
+import { Camera, Check, Clock, IdCard, KeyRound, MailCheck, PartyPopper, ShieldCheck, UserRound } from "lucide-react";
 import AuthAlert from "./AuthAlert";
 import AuthButton from "./AuthButton";
 import EnvioFotoVerificacao from "./EnvioFotoVerificacao";
@@ -15,6 +15,8 @@ import { etapaPendenteDoErro, reenviarCodigoCadastro, verificarEmailCadastro } f
  *   2. Confirmar o e-mail com o código de 6 dígitos
  *   3. Foto de verificação de identidade (só depois do e-mail confirmado)
  *   4. Aguardar a aprovação da administração (a conta é ativada e chega um e-mail)
+ *   5. Informações pessoais: no primeiro acesso depois da aprovação, o login leva à tela
+ *      /auth/completar-cadastro (foto de perfil, dados profissionais e localização)
  *
  * Usado pela tela de cadastro (logo depois de criar a conta) e pela tela de login, que retoma
  * a etapa pendente de quem parou no meio. Nada aqui usa sessão: a conta só fica ativa no fim,
@@ -27,6 +29,7 @@ const PASSOS = [
   { chave: "email", titulo: "E-mail", icone: MailCheck },
   { chave: "foto", titulo: "Foto", icone: Camera },
   { chave: "aguardando", titulo: "Aprovação", icone: ShieldCheck },
+  { chave: "informacoes", titulo: "Perfil", icone: IdCard },
 ] as const;
 
 const TAMANHO_CODIGO = 6;
@@ -359,6 +362,12 @@ function EtapaAguardando({
           <Clock size={16} aria-hidden="true" /> Análise da administração
           <span className="ax-checklist__detalhe">
             Você recebe um e-mail em <strong>{email}</strong> assim que a conta for liberada.
+          </span>
+        </li>
+        <li className="ax-checklist__item ax-checklist__item--depois">
+          <IdCard size={16} aria-hidden="true" /> Informações pessoais
+          <span className="ax-checklist__detalhe">
+            Depois da aprovação, no seu primeiro acesso, você completa o perfil: foto, área de atuação e localização.
           </span>
         </li>
       </ul>

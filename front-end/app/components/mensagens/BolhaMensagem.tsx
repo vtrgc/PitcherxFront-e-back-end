@@ -28,8 +28,10 @@ export interface AcoesBolha {
 interface Props extends AcoesBolha {
   mensagem: MensagemNaTela;
   participante: ParticipanteConversa;
-  /** Primeira de uma sequência do mesmo autor: ganha o "rabinho" e mais espaço acima. */
+  /** Primeira de uma sequência do mesmo autor: ganha mais espaço acima. */
   inicioGrupo: boolean;
+  /** Última de uma sequência do mesmo autor: o canto do lado do autor "assenta". */
+  fimGrupo?: boolean;
   podeInteragir: boolean;
   termoBusca?: string;
   /** O menu abre para cima (mensagens no fim da tela). */
@@ -40,6 +42,7 @@ function BolhaMensagem({
   mensagem: m,
   participante,
   inicioGrupo,
+  fimGrupo = true,
   podeInteragir,
   termoBusca,
   menuParaCima,
@@ -174,11 +177,14 @@ function BolhaMensagem({
   }
   useEffect(() => cancelarToqueLongo, []);
 
-  const corFundo = m.excluida ? "bg-white/90" : minha ? "bg-[#E9DEFF]" : "bg-white";
-  const larguraEspaco = minha ? (editada ? "w-[6.4rem]" : "w-[4.1rem]") : editada ? "w-[5rem]" : "w-[2.8rem]";
+  // Balão roxo (minhas) ou branco (da outra pessoa); apagadas ficam tracejadas.
+  const claro = minha && !m.excluida;
+  const estiloBalao = m.excluida ? "mx-balao--apagada" : minha ? "mx-balao--minha" : "mx-balao--dele";
+  const fimBalao = fimGrupo ? (minha ? "mx-balao--fim-minha" : "mx-balao--fim-dele") : "";
+  const larguraEspaco = minha ? (editada ? "w-[6.6rem]" : "w-[4.3rem]") : editada ? "w-[5.2rem]" : "w-[3rem]";
 
   const meta = (claro: boolean) => (
-    <span className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none ${claro ? "text-white" : "text-ink-400"}`}>
+    <span className={`inline-flex items-center gap-1 whitespace-nowrap text-[11px] leading-none ${claro ? "text-white/75" : "text-ink-400"}`}>
       {editada && <span className="italic">editada</span>}
       <time dateTime={m.dataEnvio}>{horaMensagem(m.dataEnvio)}</time>
       {status && <Tiques status={status} tamanho={16} claro={claro} />}
@@ -187,7 +193,7 @@ function BolhaMensagem({
 
   return (
     <div
-      className={`group/linha relative flex items-end gap-1.5 ${minha ? "justify-end" : "justify-start"} ${inicioGrupo ? "mt-2.5" : "mt-0.5"} ${
+      className={`group/linha relative flex items-end gap-1.5 ${minha ? "justify-end" : "justify-start"} ${inicioGrupo ? "mt-3.5" : "mt-1"} ${
         reacoes.length ? "mb-4" : ""
       } ${m.estadoEnvio === "enviando" && m.idMensagem < 0 ? "mx-entrada" : ""}`}
       style={{ touchAction: "pan-y", WebkitTouchCallout: "none" }}
@@ -202,7 +208,7 @@ function BolhaMensagem({
     >
       {arrasto > 8 && (
         <span
-          className="absolute left-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-white text-brand-600 shadow"
+          className="absolute left-1 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-xl bg-brand-600 text-white shadow-glow"
           style={{ opacity: Math.min(1, arrasto / LIMIAR_ARRASTO) }}
           aria-hidden="true"
         >
@@ -223,7 +229,7 @@ function BolhaMensagem({
         {/* Barra de reações rápidas */}
         {barraReacoes && (
           <div
-            className={`mx-surgir absolute bottom-full z-20 mb-1.5 flex items-center gap-0.5 rounded-full border border-ink-100 bg-white px-1.5 py-1 shadow-popover ${
+            className={`mx-surgir absolute bottom-full z-20 mb-1.5 flex items-center gap-0.5 rounded-2xl border border-brand-100 bg-white px-1.5 py-1 shadow-popover ${
               minha ? "right-0" : "left-0"
             }`}
             role="menu"
@@ -270,9 +276,9 @@ function BolhaMensagem({
           className={
             soEmoji
               ? "relative px-1"
-              : `mx-balao ${corFundo} rounded-[10px] ${imagem ? "p-1" : "px-2.5 pb-1.5 pt-1.5"} ${
-                  inicioGrupo ? (minha ? "mx-balao--rabo-dir" : "mx-balao--rabo-esq") : ""
-                } ${m.estadoEnvio === "falhou" ? "ring-1 ring-red-300" : ""}`
+              : `mx-balao ${estiloBalao} ${fimBalao} ${imagem ? "p-1.5" : "px-3.5 pb-2 pt-2"} ${
+                  m.estadoEnvio === "falhou" ? "ring-2 ring-accent-300" : ""
+                } ${m.estadoEnvio === "enviando" ? "opacity-80" : ""}`
           }
         >
           {/* Menu da mensagem (seta no canto, aparece ao passar o mouse) */}
@@ -286,8 +292,8 @@ function BolhaMensagem({
               aria-haspopup="menu"
               aria-expanded={menu}
               aria-label="Opções da mensagem"
-              className={`absolute right-1 top-1 z-10 hidden h-6 w-6 items-center justify-center rounded-full text-ink-500 opacity-0 transition-opacity focus-visible:opacity-100 group-hover/linha:opacity-100 md:flex ${
-                imagem && !texto ? "bg-black/30 text-white" : corFundo
+              className={`absolute right-1.5 top-1.5 z-10 hidden h-6 w-6 items-center justify-center rounded-lg opacity-0 transition-opacity focus-visible:opacity-100 group-hover/linha:opacity-100 md:flex ${
+                imagem && !texto ? "bg-black/35 text-white" : claro ? "bg-white/20 text-white hover:bg-white/30" : "bg-ink-50 text-ink-500 hover:bg-ink-100"
               } ${menu ? "opacity-100" : ""}`}
             >
               <ChevronDown size={16} aria-hidden="true" />
@@ -338,7 +344,7 @@ function BolhaMensagem({
                 <button
                   type="button"
                   onClick={() => onVerImagem(imagem)}
-                  className="relative block overflow-hidden rounded-[7px]"
+                  className="relative block overflow-hidden rounded-[15px]"
                   aria-label="Ver foto em tamanho maior"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -360,8 +366,12 @@ function BolhaMensagem({
                     {texto}
                   </p>
                 ) : (
-                  <p className={`whitespace-pre-wrap break-words text-[14.5px] leading-[1.4] text-ink-900 ${imagem ? "px-1.5 pb-0.5 pt-1.5" : "pr-5"}`}>
-                    <TextoMensagem texto={texto} termo={termoBusca} />
+                  <p
+                    className={`whitespace-pre-wrap break-words text-[14.5px] leading-[1.45] ${claro ? "text-white" : "text-ink-900"} ${
+                      imagem ? "px-2 pb-0.5 pt-1.5" : "pr-5"
+                    }`}
+                  >
+                    <TextoMensagem texto={texto} termo={termoBusca} claro={claro} />
                     {/* Espaço para a hora e os tiques, que ficam no canto do balão */}
                     <span className={`inline-block ${larguraEspaco}`} aria-hidden="true" />
                   </p>
@@ -372,10 +382,10 @@ function BolhaMensagem({
                   className={
                     soEmoji
                       ? `mt-0.5 flex ${minha ? "justify-end" : "justify-start"}`
-                      : `absolute bottom-1.5 ${imagem ? "right-2.5" : "right-2"}`
+                      : `absolute bottom-2 ${imagem ? "right-3" : "right-3"}`
                   }
                 >
-                  {soEmoji ? <span className="rounded-full bg-white/85 px-1.5 py-0.5 shadow-sm">{meta(false)}</span> : meta(false)}
+                  {soEmoji ? <span className="rounded-full bg-white/85 px-1.5 py-0.5 shadow-sm">{meta(false)}</span> : meta(claro)}
                 </span>
               )}
             </>
@@ -394,7 +404,7 @@ function BolhaMensagem({
                     .map((r) => `${r.emoji} ${r.minha ? (r.quantidade > 1 ? "você e mais 1" : "você") : primeiroNome(participante.nomeUsuario)}`)
                     .join(" · ") + (m.reacoes?.some((r) => r.minha) ? ". Clique para remover a sua" : "")
                 }
-                className="flex items-center gap-0.5 rounded-full border border-ink-100 bg-white px-1.5 py-0.5 text-[14px] leading-none shadow-sm transition-transform hover:scale-105"
+                className="flex items-center gap-0.5 rounded-full border border-brand-100 bg-white px-1.5 py-0.5 text-[14px] leading-none shadow-[0_4px_10px_-6px_rgba(86,19,190,0.5)] transition-transform hover:scale-105"
               >
                 {reacoes.map((r) => (
                   <span key={r.emoji}>{r.emoji}</span>
@@ -407,8 +417,8 @@ function BolhaMensagem({
         </div>
 
         {m.estadoEnvio === "falhou" && m.chaveCliente && (
-          <div className="mt-1 flex flex-wrap items-center justify-end gap-2 rounded-lg bg-white/90 px-2 py-1 text-[12px] shadow-sm" role="alert">
-            <span className="text-red-600">Não enviada: {m.erroEnvio}</span>
+          <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 rounded-xl border border-accent-100 bg-white px-2.5 py-1.5 text-[12px] shadow-sm" role="alert">
+            <span className="text-accent-700">Não enviada: {m.erroEnvio}</span>
             <button
               type="button"
               onClick={() => onReenviar(m.chaveCliente!)}
@@ -440,7 +450,7 @@ function BotaoReagir({ aberto, onAbrir }: { aberto: boolean; onAbrir: () => void
       onClick={onAbrir}
       aria-label="Reagir à mensagem"
       aria-expanded={aberto}
-      className={`mb-1 hidden h-8 w-8 shrink-0 items-center justify-center self-center rounded-full bg-white/80 text-ink-500 shadow-sm transition-opacity hover:text-brand-700 md:flex ${
+      className={`mb-1 hidden h-8 w-8 shrink-0 items-center justify-center self-center rounded-xl border border-ink-100 bg-white text-ink-500 shadow-sm transition-opacity hover:border-brand-200 hover:text-brand-700 md:flex ${
         aberto ? "opacity-100" : "opacity-0 focus-visible:opacity-100 group-hover/linha:opacity-100"
       }`}
     >
@@ -460,8 +470,10 @@ function Citacao({
   noBalaoMeu: boolean;
   onIrPara: (id: number) => void;
 }) {
-  const cor = r.minha ? "bg-brand-500" : "bg-accent-500";
-  const corNome = r.minha ? "text-brand-700" : "text-accent-600";
+  // Dentro do meu balão (roxo) a citação fica em vidro claro; no balão branco, em lilás.
+  const cor = noBalaoMeu ? (r.minha ? "bg-white" : "bg-spark") : r.minha ? "bg-brand-500" : "bg-accent-500";
+  const corNome = noBalaoMeu ? "text-white" : r.minha ? "text-brand-700" : "text-accent-600";
+  const corTexto = r.excluida ? (noBalaoMeu ? "italic text-white/60" : "italic text-ink-400") : noBalaoMeu ? "text-white/80" : "text-ink-600";
   const resumo = r.excluida
     ? "Mensagem apagada"
     : r.temImagem && !r.conteudo
@@ -471,15 +483,15 @@ function Citacao({
     <button
       type="button"
       onClick={() => onIrPara(r.idMensagem)}
-      className={`mb-1 flex w-full min-w-[10rem] overflow-hidden rounded-md text-left transition-colors ${
-        noBalaoMeu ? "bg-brand-900/[0.06] hover:bg-brand-900/10" : "bg-ink-900/[0.045] hover:bg-ink-900/[0.08]"
+      className={`mb-1.5 flex w-full min-w-[10rem] overflow-hidden rounded-xl text-left transition-colors ${
+        noBalaoMeu ? "bg-white/15 hover:bg-white/25" : "bg-brand-50 hover:bg-brand-100"
       }`}
       aria-label={`Ir para a mensagem respondida: ${resumo}`}
     >
       <span className={`w-1 shrink-0 ${cor}`} aria-hidden="true" />
       <span className="min-w-0 px-2 py-1.5">
         <span className={`block text-[12.5px] font-bold ${corNome}`}>{r.minha ? "Você" : nomeOutro}</span>
-        <span className={`line-clamp-2 text-[12.5px] leading-snug ${r.excluida ? "italic text-ink-400" : "text-ink-600"}`}>{resumo}</span>
+        <span className={`line-clamp-2 text-[12.5px] leading-snug ${corTexto}`}>{resumo}</span>
       </span>
     </button>
   );
@@ -514,11 +526,11 @@ function MenuMensagem({
   onEditar: () => void;
   onApagar: () => void;
 }) {
-  const item = "flex w-full items-center gap-2.5 px-3.5 py-2 text-left text-[13.5px] font-medium text-ink-700 hover:bg-ink-50";
+  const item = "flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-[13.5px] font-medium text-ink-700 hover:bg-brand-50 hover:text-brand-800";
   return (
     <div
       role="menu"
-      className={`mx-surgir absolute z-30 min-w-[11rem] overflow-hidden rounded-xl border border-ink-100 bg-white py-1.5 shadow-popover ${
+      className={`mx-surgir absolute z-30 min-w-[11.5rem] overflow-hidden rounded-2xl border border-ink-100 bg-white p-1.5 shadow-popover ${
         paraCima ? "bottom-8" : "top-8"
       } ${minha ? "right-0" : "left-0"}`}
     >

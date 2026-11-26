@@ -636,6 +636,9 @@
 .ax-checklist__item--feito svg {
   color: #067647;
 }
+.ax-checklist__item--depois svg {
+  color: var(--ax-violet);
+}
 .ax-checklist__detalhe {
   grid-column: 2;
   margin-top: 2px;
@@ -649,6 +652,8 @@
   .ax-otp__caixas { gap: 6px; }
   .ax-otp__caixa { height: 50px; font-size: 20px; border-radius: 12px; }
   .ax-step__nome { font-size: 11px; }
+  .ax-step__bola { width: 30px; height: 30px; }
+  .ax-step:not(:last-child)::after { top: 14px; left: calc(50% + 17px); right: calc(-50% + 17px); }
 }
 
 /* --------------------------------------------------------------------------

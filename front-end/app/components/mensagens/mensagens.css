@@ -1,52 +1,99 @@
 /* ==========================================================================
-   Mensagens — prefixo mx-. Visual de app de conversa: fundo com padrão, balões com
-   "rabinho", tiques, "digitando…" animado e destaque ao pular para uma mensagem.
+   Mensagens — prefixo mx-. Visual próprio do PitcherX ("estúdio de conversa"):
+   palco lavanda com grade de pontos, balões em cápsula (sem "rabinho"), os meus
+   no gradiente roxo da marca, presença como anel em volta da foto e tiques de
+   leitura em dourado.
    ========================================================================== */
 
+/* Palco da conversa: lavanda suave com grade de pontos roxos. */
 .mx-fundo {
-  /* Lavanda bem clara + padrão de ícones a 5% (ideias, conversas, faíscas). */
-  background-color: #f3eff9;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180' viewBox='0 0 180 180'%3E%3Cg fill='none' stroke='%236b21e0' stroke-opacity='0.07' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 30h26a6 6 0 0 1 6 6v14a6 6 0 0 1-6 6H34l-8 7v-7h-4a6 6 0 0 1-6-6V36a6 6 0 0 1 6-6z'/%3E%3Cpath d='M128 18a12 12 0 0 1 7 22v5h-14v-5a12 12 0 0 1 7-22zM123 50h10'/%3E%3Cpath d='M90 92l3 8 8 3-8 3-3 8-3-8-8-3 8-3z'/%3E%3Ccircle cx='150' cy='118' r='9'/%3E%3Cpath d='M30 128l12-12 10 10 16-16'/%3E%3Cpath d='M118 150h30a5 5 0 0 1 5 5v8a5 5 0 0 1-5 5h-22l-6 5v-5h-2a5 5 0 0 1-5-5v-8a5 5 0 0 1 5-5z'/%3E%3Cpath d='M64 160l4 4 8-8'/%3E%3Cpath d='M160 62l2 5 5 2-5 2-2 5-2-5-5-2 5-2z'/%3E%3C/g%3E%3C/svg%3E");
-  background-size: 180px 180px;
+  background-color: #f7f4fd;
+  background-image:
+    radial-gradient(rgba(107, 33, 224, 0.1) 1px, transparent 1.2px),
+    radial-gradient(70% 55% at 100% 0%, rgba(190, 160, 255, 0.28) 0%, rgba(190, 160, 255, 0) 70%),
+    radial-gradient(60% 50% at 0% 100%, rgba(255, 128, 190, 0.12) 0%, rgba(255, 128, 190, 0) 70%);
+  background-size: 22px 22px, 100% 100%, 100% 100%;
+  background-attachment: local, scroll, scroll;
 }
 
-/* Balões: o primeiro de cada sequência ganha o "rabinho" no canto de cima. */
+/* Balões em cápsula. O último de cada sequência "assenta" o canto do lado do autor. */
 .mx-balao {
   position: relative;
-  box-shadow: 0 1px 0.5px rgba(21, 15, 40, 0.13);
+  border-radius: 20px;
 }
-.mx-balao--rabo-esq {
-  border-top-left-radius: 0 !important;
+.mx-balao--minha {
+  color: #fff;
+  background: linear-gradient(135deg, #8a52f8 0%, #6b21e0 55%, #5613be 100%);
+  box-shadow: 0 8px 20px -14px rgba(86, 19, 190, 0.9);
 }
-.mx-balao--rabo-dir {
-  border-top-right-radius: 0 !important;
+.mx-balao--dele {
+  color: #150f28;
+  background: #fff;
+  border: 1px solid #efeafa;
+  box-shadow: 0 6px 18px -16px rgba(21, 15, 40, 0.55);
 }
-.mx-balao--rabo-esq::before,
-.mx-balao--rabo-dir::before {
+.mx-balao--apagada {
+  background: rgba(255, 255, 255, 0.75);
+  border: 1px dashed #ded4f0;
+  box-shadow: none;
+}
+.mx-balao--fim-minha {
+  border-bottom-right-radius: 6px;
+}
+.mx-balao--fim-dele {
+  border-bottom-left-radius: 6px;
+}
+
+/* Faixa do topo da caixa de entrada: violeta profundo com aurora e grade de pontos. */
+.mx-cabecalho {
+  background-color: #170b2e;
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px),
+    radial-gradient(80% 120% at 0% 0%, rgba(157, 111, 255, 0.6) 0%, rgba(157, 111, 255, 0) 60%),
+    radial-gradient(60% 90% at 100% 100%, rgba(245, 18, 125, 0.28) 0%, rgba(245, 18, 125, 0) 60%);
+  background-size: 16px 16px, auto, auto;
+}
+
+/* Lista de conversas: item ativo com barra de luz à esquerda. */
+.mx-item-ativo::before {
   content: "";
   position: absolute;
-  top: 0;
-  width: 8px;
-  height: 13px;
-  background: inherit;
+  left: 0;
+  top: 14px;
+  bottom: 14px;
+  width: 3px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, #9d6fff 0%, #f5127d 100%);
 }
-.mx-balao--rabo-esq::before {
-  left: -8px;
-  clip-path: polygon(100% 0, 0 0, 100% 100%);
+
+/* Anel de presença em volta da foto (online = anel verde e roxo com halo). */
+.mx-anel {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 2px;
+  background: #ded4f0;
 }
-.mx-balao--rabo-dir::before {
-  right: -8px;
-  clip-path: polygon(0 0, 100% 0, 0 100%);
+.mx-anel--online {
+  background: conic-gradient(from 0deg, #22c55e, #9d6fff, #22c55e);
+}
+.mx-anel--online::after {
+  content: "";
+  position: absolute;
+  inset: -3px;
+  border-radius: 999px;
+  border: 2px solid rgba(34, 197, 94, 0.25);
 }
 
 /* Destaque ao pular para uma mensagem (resposta citada, busca). */
 @keyframes mxDestaque {
-  0%, 35% { background-color: rgba(124, 60, 245, 0.22); }
-  100% { background-color: transparent; }
+  0%, 35% { background-color: rgba(245, 18, 125, 0.12); box-shadow: inset 0 0 0 1px rgba(245, 18, 125, 0.25); }
+  100% { background-color: transparent; box-shadow: none; }
 }
 .mx-destaque {
   animation: mxDestaque 1.8s ease-out;
-  border-radius: 10px;
+  border-radius: 16px;
 }
 
 /* "digitando…" — três pontos */

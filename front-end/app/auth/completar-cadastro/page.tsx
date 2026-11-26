@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Briefcase, Camera, Check, Loader2, MapPin } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Camera, Check, Loader2, MapPin } from "lucide-react";
 import Footer from "../../components/Footer";
 import { CarregandoSessao } from "../../components/PageShell";
 import Alerta from "../../components/ui/Alerta";
@@ -16,6 +16,8 @@ import { useAuth } from "../../context/AuthContext";
 import { useRequireAuth } from "../../hook/useRequireAuth";
 import { useDadosPerfil } from "../../hook/useDadosPerfil";
 import { FotoPendente, liberarFoto } from "../../lib/imagemPerfil";
+import { caminhoInternoSeguro } from "../../lib/image";
+import { marcarEtapaInformacoesVista } from "../../lib/primeiroAcesso";
 import {
   CamposEnderecoValor,
   CamposProfissionalValor,
@@ -40,17 +42,38 @@ const ETAPAS = [
   { chave: "localizacao", titulo: "Localização", icone: MapPin },
 ] as const;
 
+/** Etapas do cadastro já concluídas quando a pessoa chega aqui depois da aprovação. */
+const ETAPAS_CONCLUIDAS = ["Dados", "E-mail", "Foto", "Aprovação"];
+
 /**
- * Etapa pós-cadastro. O cadastro (`POST /usuario/cadastro-usuario`) não autentica; a
- * tela de cadastro já faz o login com as credenciais digitadas e só então chega aqui.
+ * Etapa "Informações pessoais" do cadastro (a última). O cadastro em etapas termina com a
+ * administração aprovando a foto de identidade; no primeiro acesso depois disso o login traz
+ * a pessoa para cá (`?aprovado=1`, ver lib/primeiroAcesso.ts). Contas antigas chegam pela
+ * verificação do código (`/auth/verificar-conta?novo=1`).
  * Esta página é protegida (exige sessão) e nada nela é obrigatório: "Fazer isso depois"
- * leva ao feed sem bloquear o uso da plataforma.
+ * segue para a plataforma sem bloquear o uso.
  */
 export default function CompletarCadastroPage() {
+  return (
+    <Suspense fallback={<CarregandoSessao />}>
+      <CompletarCadastroConteudo />
+    </Suspense>
+  );
+}
+
+function CompletarCadastroConteudo() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const aprovado = searchParams.get("aprovado") === "1";
+  const destino = caminhoInternoSeguro(searchParams.get("redirect")) || "/feed";
   const { pronto, usuario } = useRequireAuth("usuario");
   const dados = useDadosPerfil(pronto ? usuario?.idUsuario : null);
   const verificado = useRef(false);
+
+  // A etapa aparece uma única vez: abrir a tela já conta como vista (ver lib/primeiroAcesso).
+  useEffect(() => {
+    if (pronto && usuario) marcarEtapaInformacoesVista(usuario.idUsuario);
+  }, [pronto, usuario]);
 
   // Quem já tem perfil profissional completa/edita pela página de edição.
   useEffect(() => {
@@ -73,7 +96,7 @@ export default function CompletarCadastroPage() {
               Pitcher<span className="text-brand-300">X</span>
             </span>
           </span>
-          <Link href="/feed" className="text-[13.5px] font-semibold text-ink-500 hover:text-ink-900">
+          <Link href={destino} className="text-[13.5px] font-semibold text-ink-500 hover:text-ink-900">
             Fazer isso depois
           </Link>
         </div>
@@ -84,13 +107,13 @@ export default function CompletarCadastroPage() {
           {dados.erro || dados.erroEndereco ? (
             <Alerta titulo="Não foi possível carregar seus dados" onTentarNovamente={dados.recarregar}>
               {dados.erro || dados.erroEndereco} Você pode tentar novamente ou{" "}
-              <Link href="/feed" className="font-semibold underline">
+              <Link href={destino} className="font-semibold underline">
                 continuar para a plataforma
               </Link>
               .
             </Alerta>
           ) : (
-            <Assistente perfilInicial={dados.perfil} enderecoInicialApi={dados.endereco} />
+            <Assistente perfilInicial={dados.perfil} enderecoInicialApi={dados.endereco} aprovado={aprovado} destino={destino} />
           )}
         </div>
       </main>
@@ -100,7 +123,19 @@ export default function CompletarCadastroPage() {
   );
 }
 
-function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: PerfilUsuario | null; enderecoInicialApi: Endereco | null }) {
+function Assistente({
+  perfilInicial,
+  enderecoInicialApi,
+  aprovado,
+  destino,
+}: {
+  perfilInicial: PerfilUsuario | null;
+  enderecoInicialApi: Endereco | null;
+  /** Chegou pelo primeiro acesso depois da aprovação da foto de identidade. */
+  aprovado: boolean;
+  /** Para onde seguir ao concluir sem salvar nada ou ao deixar para depois. */
+  destino: string;
+}) {
   const router = useRouter();
   const { usuario, atualizarUsuarioLocal, recarregarUsuario } = useAuth();
 
@@ -140,7 +175,7 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
 
   function concluirFluxo(salvouAlgo: boolean) {
     recarregarUsuario().catch(() => undefined);
-    router.replace(salvouAlgo ? "/perfil?salvo=completo" : "/feed");
+    router.replace(salvouAlgo ? "/perfil?salvo=completo" : destino);
   }
 
   /** O que a etapa atual vai enviar (null = nada preenchido, apenas avança). */
@@ -220,13 +255,40 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
   return (
     <div>
       <div className="text-center">
-        <p className={cls.eyebrow}>Olá, {usuario.nomeUsuario.split(" ")[0]}! Sua conta foi criada</p>
+        {aprovado && (
+          <div className="mb-5 flex flex-col items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-[12.5px] font-bold text-emerald-800">
+              <BadgeCheck size={15} aria-hidden="true" /> Identidade aprovada pela administração
+            </span>
+            <ol className="flex flex-wrap items-center justify-center gap-1.5" aria-label="Etapas do cadastro">
+              {ETAPAS_CONCLUIDAS.map((nome) => (
+                <li
+                  key={nome}
+                  className="inline-flex items-center gap-1 rounded-full bg-ink-50 px-2.5 py-1 text-[11.5px] font-semibold text-ink-500"
+                >
+                  <Check size={12} className="text-emerald-600" aria-hidden="true" /> {nome}
+                  <span className="sr-only"> (concluída)</span>
+                </li>
+              ))}
+              <li
+                className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2.5 py-1 text-[11.5px] font-bold text-white shadow-glow"
+                aria-current="step"
+              >
+                Informações pessoais<span className="sr-only"> (etapa atual)</span>
+              </li>
+            </ol>
+          </div>
+        )}
+        <p className={cls.eyebrow}>
+          Olá, {usuario.nomeUsuario.split(" ")[0]}! {aprovado ? "Sua conta está ativa" : "Sua conta foi criada"}
+        </p>
         <h1 className="font-display mt-2 text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-ink-900 sm:text-[2.1rem]">
-          Vamos completar seu perfil
+          {aprovado ? "Complete suas informações pessoais" : "Vamos completar seu perfil"}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-[0.9375rem] leading-[1.65] text-ink-600">
-          Conte um pouco mais sobre você e deixe seu perfil pronto para criar conexões, compartilhar ideias e encontrar novas
-          oportunidades.
+          {aprovado
+            ? "Última etapa do cadastro. Adicione sua foto, sua área de atuação e sua localização para deixar o perfil pronto para criar conexões e encontrar oportunidades."
+            : "Conte um pouco mais sobre você e deixe seu perfil pronto para criar conexões, compartilhar ideias e encontrar novas oportunidades."}
         </p>
       </div>
 
@@ -323,7 +385,7 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
               <ArrowLeft size={16} aria-hidden="true" /> Voltar
             </button>
           ) : (
-            <Link href="/feed" className={`${cls.btnContorno} sm:!border-transparent sm:!bg-transparent`}>
+            <Link href={destino} className={`${cls.btnContorno} sm:!border-transparent sm:!bg-transparent`}>
               Fazer isso depois
             </Link>
           )}

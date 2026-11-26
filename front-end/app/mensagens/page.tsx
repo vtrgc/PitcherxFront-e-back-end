@@ -3,7 +3,7 @@
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, MessageCirclePlus, Users } from "lucide-react";
+import { ArrowRight, Inbox, Lock, MessageCirclePlus, Radio, Sparkles, Users } from "lucide-react";
 import PageShell, { CarregandoSessao } from "../components/PageShell";
 import ListaConversas from "../components/mensagens/ListaConversas";
 import PainelConversa from "../components/mensagens/PainelConversa";
@@ -178,6 +178,8 @@ function MensagensConteudo() {
     painel = (
       <BoasVindas
         nome={primeiroNome(usuario.nomeUsuario)}
+        totalConversas={lista.carregando ? null : lista.conversas.length}
+        conversasNaoLidas={lista.conversas.filter((c) => c.naoLidas > 0).length}
         contatos={contatos.contatos}
         erro={contatos.erro}
         onTentarNovamente={contatos.recarregar}
@@ -188,7 +190,7 @@ function MensagensConteudo() {
 
   return (
     <div
-      className={`${cls.card} grid h-[calc(100dvh-10rem)] min-h-[28rem] overflow-hidden shadow-[0_18px_40px_-28px_rgba(21,15,40,0.35)] lg:h-[calc(100dvh-4rem)] md:grid-cols-[minmax(18rem,24rem)_1fr]`}
+      className="grid h-[calc(100dvh-10rem)] min-h-[28rem] overflow-hidden rounded-[1.75rem] border border-ink-100 bg-white shadow-[0_28px_70px_-40px_rgba(23,11,46,0.55)] md:grid-cols-[minmax(18rem,23rem)_1fr] lg:h-[calc(100dvh-4rem)]"
     >
       <div className={`relative min-h-0 border-ink-100 md:border-r ${algoAberto ? "hidden md:block" : "block"}`}>
         {contatosAbertos ? (
@@ -219,12 +221,17 @@ function MensagensConteudo() {
 /** Tela inicial (nenhuma conversa aberta): seguidores e conexões para começar a conversar. */
 function BoasVindas({
   nome,
+  totalConversas,
+  conversasNaoLidas,
   contatos,
   erro,
   onTentarNovamente,
   onVerTodos,
 }: {
   nome: string;
+  /** null enquanto a lista de conversas carrega. */
+  totalConversas: number | null;
+  conversasNaoLidas: number;
   contatos: ContatoMensagem[] | null;
   erro: string;
   onTentarNovamente: () => void;
@@ -240,27 +247,56 @@ function BoasVindas({
   );
   const total = contatos?.length ?? 0;
   const seguidores = contatos?.filter((c) => c.segueVoce).length ?? 0;
+  const online = contatos?.filter((c) => c.online).length ?? 0;
+
+  const numeros = [
+    { rotulo: "Conversas", valor: totalConversas, icone: Inbox },
+    { rotulo: "Com não lidas", valor: totalConversas === null ? null : conversasNaoLidas, icone: Sparkles },
+    { rotulo: "Online agora", valor: contatos === null ? null : online, icone: Radio },
+  ];
 
   return (
-    <div className="mx-fundo flex h-full flex-col items-center justify-center overflow-y-auto px-6 py-8 text-center">
-      <div className="w-full max-w-xl rounded-3xl bg-white/90 p-6 shadow-[0_20px_50px_-30px_rgba(21,15,40,0.45)] backdrop-blur sm:p-8">
-        <span className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand-gradient text-white shadow-glow" aria-hidden="true">
-          <MessageCirclePlus size={30} />
-        </span>
-        <h2 className="font-display text-[1.375rem] font-extrabold tracking-[-0.01em] text-ink-900">Olá{nome ? `, ${nome}` : ""}! Bora conversar?</h2>
-        <p className="mx-auto mt-1.5 max-w-sm text-[13.5px] leading-5 text-ink-500">
-          Mande mensagens, fotos e reações para seus seguidores e conexões. Você vê quando a mensagem chega, quando é lida e quando a outra pessoa
-          está digitando.
-        </p>
+    <div className="mx-fundo mx-rolagem flex h-full flex-col items-center overflow-y-auto px-4 py-6 sm:px-8 sm:py-10">
+      <div className="my-auto w-full max-w-2xl">
+        {/* Abertura */}
+        <div className="mx-cabecalho relative overflow-hidden rounded-[1.5rem] p-6 text-white shadow-[0_24px_50px_-30px_rgba(23,11,46,0.9)] sm:p-7">
+          <div className="flex items-start gap-4">
+            <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20" aria-hidden="true">
+              <MessageCirclePlus size={26} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-[10.5px] font-bold uppercase tracking-[0.16em] text-brand-200">Mensagens privadas</p>
+              <h2 className="font-display mt-0.5 text-[1.375rem] font-extrabold leading-tight tracking-[-0.01em] sm:text-[1.5rem]">
+                Olá{nome ? `, ${nome}` : ""}! Vamos tirar ideias do papel?
+              </h2>
+              <p className="mt-1.5 max-w-md text-[13.5px] leading-5 text-white/70">
+                Converse com seus seguidores e conexões: envie mensagens, fotos e reações e acompanhe quando chegam, quando são lidas e quem está
+                digitando.
+              </p>
+            </div>
+          </div>
+          <dl className="mt-5 grid grid-cols-3 gap-2">
+            {numeros.map(({ rotulo, valor, icone: Icone }) => (
+              <div key={rotulo} className="rounded-xl bg-white/[0.08] px-3 py-2.5 ring-1 ring-white/10">
+                <dt className="flex items-center gap-1.5 truncate text-[10.5px] font-semibold uppercase tracking-wide text-white/60">
+                  <Icone size={12} aria-hidden="true" className="shrink-0" /> {rotulo}
+                </dt>
+                <dd className="font-display mt-0.5 text-[1.25rem] font-extrabold tabular-nums">{valor === null ? "–" : valor}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
 
-        <div className="mt-6 text-left">
-          <div className="mb-2 flex items-center justify-between gap-3">
-            <h3 className="text-[13px] font-bold uppercase tracking-wide text-ink-500">
-              Seus contatos {contatos !== null && <span className="font-semibold normal-case tracking-normal text-ink-400">· {seguidores} seguidores</span>}
+        {/* Contatos */}
+        <div className="mt-4 rounded-[1.5rem] border border-ink-100 bg-white/95 p-4 shadow-[0_18px_40px_-30px_rgba(23,11,46,0.45)] backdrop-blur sm:p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h3 className="text-[12px] font-bold uppercase tracking-[0.12em] text-ink-500">
+              Comece por aqui{" "}
+              {contatos !== null && <span className="font-semibold normal-case tracking-normal text-ink-400">· {seguidores} seguidores</span>}
             </h3>
             {total > 0 && (
-              <button type="button" onClick={onVerTodos} className="text-[13px] font-semibold text-brand-700 hover:underline">
-                Ver todos ({total})
+              <button type="button" onClick={onVerTodos} className="inline-flex items-center gap-1 text-[13px] font-semibold text-brand-700 hover:underline">
+                Ver todos ({total}) <ArrowRight size={13} aria-hidden="true" />
               </button>
             )}
           </div>
@@ -269,12 +305,14 @@ function BoasVindas({
           ) : contatos === null ? (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {[0, 1, 2, 3].map((i) => (
-                <div key={i} className={`${cls.skeleton} h-24 rounded-2xl`} />
+                <div key={i} className={`${cls.skeleton} h-28 rounded-2xl`} />
               ))}
             </div>
           ) : total === 0 ? (
-            <div className="flex items-center gap-3 rounded-2xl border border-dashed border-ink-200 p-4">
-              <Users size={22} className="shrink-0 text-ink-400" aria-hidden="true" />
+            <div className="flex items-center gap-3 rounded-2xl border border-dashed border-brand-200 bg-brand-50/50 p-4">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-brand-600 shadow-xs">
+                <Users size={20} aria-hidden="true" />
+              </span>
               <p className="text-[13px] leading-5 text-ink-600">
                 Você ainda não tem conexões aceitas. As mensagens ficam disponíveis com seus seguidores e com quem você segue.{" "}
                 <Link href="/explorar" className="font-semibold text-brand-700 hover:underline">
@@ -288,25 +326,29 @@ function BoasVindas({
                 <li key={c.idUsuario}>
                   <Link
                     href={linkConversa(c)}
-                    className="flex h-full flex-col items-center gap-1.5 rounded-2xl border border-ink-100 bg-white px-2 py-3 text-center transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-md"
+                    className="group flex h-full flex-col items-center gap-1.5 rounded-2xl border border-ink-100 bg-white px-2 py-3.5 text-center transition-all hover:-translate-y-0.5 hover:border-brand-200 hover:shadow-[0_14px_28px_-20px_rgba(86,19,190,0.6)]"
                     title={`${c.nomeUsuario} · ${rotuloVinculo(c)}`}
                   >
                     <AvatarPresenca url={c.urlImagemUsuario} nome={c.nomeUsuario} tamanho={48} online={c.online} />
-                    <span className="w-full truncate text-[13px] font-semibold text-ink-900">{primeiroNome(c.nomeUsuario)}</span>
-                    <span className={`w-full truncate text-[11px] ${c.online ? "font-semibold text-[#15803D]" : "text-ink-400"}`}>
+                    <span className="mt-0.5 w-full truncate text-[13px] font-semibold text-ink-900">{primeiroNome(c.nomeUsuario)}</span>
+                    <span className={`w-full truncate text-[11px] ${c.online ? "font-semibold text-emerald-700" : "text-ink-400"}`}>
                       {c.online ? "online" : rotuloVinculo(c)}
                     </span>
                     {!c.online && <span className="sr-only">{textoPresenca(c)}</span>}
+                    <span className="mt-1 inline-flex items-center gap-1 rounded-lg bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700 transition-colors group-hover:bg-brand-600 group-hover:text-white">
+                      {c.conversaId ? "Abrir" : "Conversar"}
+                    </span>
                   </Link>
                 </li>
               ))}
             </ul>
           )}
         </div>
+
+        <p className="mt-4 flex items-center justify-center gap-1.5 text-[12px] text-ink-500">
+          <Lock size={12} aria-hidden="true" /> Conversas privadas: só os participantes têm acesso.
+        </p>
       </div>
-      <p className="mt-5 flex items-center gap-1.5 text-[12px] text-ink-500">
-        <Lock size={12} aria-hidden="true" /> Conversas privadas: só os participantes têm acesso.
-      </p>
     </div>
   );
 }
@@ -314,7 +356,7 @@ function BoasVindas({
 function PainelCarregando() {
   return (
     <div className="mx-fundo flex h-full items-center justify-center" role="status">
-      <span className={`${cls.skeleton} h-10 w-10 rounded-full`} />
+      <span className={`${cls.skeleton} h-12 w-12 rounded-2xl`} />
       <span className="sr-only">Carregando conversa…</span>
     </div>
   );
