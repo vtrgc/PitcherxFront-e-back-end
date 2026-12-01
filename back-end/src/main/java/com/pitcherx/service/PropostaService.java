@@ -12,7 +12,7 @@ import com.pitcherx.model.ProjetoUsuario;
 import com.pitcherx.model.Proposta;
 import com.pitcherx.model.TipoVinculo;
 import com.pitcherx.model.Usuario;
-import com.pitcherx.model.Contrato;
+import com.pitcherx.model.ContraProposta;
 import com.pitcherx.repository.ContraPropostaRepository;
 import com.pitcherx.repository.ContratoRepository;
 import com.pitcherx.repository.ProjetoRepository;
@@ -40,6 +40,7 @@ public class PropostaService {
     private final ContraPropostaRepository contraPropostaRepository;
     private final ProjetoUsuarioRepository projetoUsuarioRepository;
     private final TipoVinculoRepository tipoVinculoRepository;
+    private final NotificadorNegociacao notificador;
 
     @Transactional(readOnly = true)
     public List<PropostaResponseDTO> listarPropostas(){
@@ -76,29 +77,33 @@ public class PropostaService {
         if (propostaRequestDTO.valorProposta() != null && propostaRequestDTO.valorProposta() < 0) {
             throw new BusinessException("O valor da proposta não pode ser negativo.", "VALOR_INVALIDO");
         }
-        // Uma proposta em aberto por pessoa e projeto (evita negociações duplicadas).
+        // Uma negociação em aberto por pessoa e projeto (em negociação ou já acordada, aguardando
+        // o contrato): evita propostas duplicadas.
         boolean jaTemAberta = propostaRepository.findByProjeto_IdProjeto(projeto.getIdProjeto()).stream()
                 .anyMatch(p -> p.getUsuario() != null && p.getUsuario().getIdUsuario().equals(usuarioLogado.getIdUsuario())
-                        && "PENDENTE".equals(p.getStatusProposta()));
+                        && (Proposta.PENDENTE.equals(p.getStatusProposta()) || Proposta.ACORDADA.equals(p.getStatusProposta())));
         if (jaTemAberta) {
             throw new BusinessException("Você já tem uma proposta em negociação neste projeto.", "PROPOSTA_DUPLICADA");
         }
         proposta.setProjeto(projeto);
 
         proposta.setUsuario(usuarioLogado);
+        proposta.setStatusProposta(Proposta.PENDENTE);
 
         Proposta salvo = propostaRepository.save(proposta);
         return propostaMapper.toDTO(salvo);
     }
 
+    /**
+     * Aceite dos termos pelo criador do projeto: a proposta passa de PENDENTE para ACORDADA com o
+     * valor que está nela (o original ou o de uma contraproposta aceita). Não conclui a negociação:
+     * o próximo passo é o criador formalizar e confirmar o contrato (ContratoService), que é quando
+     * o autor vira sócio e o valor entra no arrecadado.
+     */
     @Transactional
     public PropostaResponseDTO aceitarProposta(Long idProposta, Usuario usuarioLogado) {
-        Proposta proposta = propostaRepository.findById(idProposta)
+        Proposta proposta = propostaRepository.findByIdParaAtualizar(idProposta)
                 .orElseThrow(() -> new EntityNotFoundException("Sem proposta com o ID informado!"));
-
-        if (!"PENDENTE".equals(proposta.getStatusProposta())) {
-            throw new IllegalArgumentException("Esta proposta já foi processada!");
-        }
 
         Projeto projeto = proposta.getProjeto();
         if (projeto == null) {
@@ -106,24 +111,46 @@ public class PropostaService {
         }
 
         // Somente o proprietário do projeto pode aceitar a proposta
-        if (!projeto.getUsuarioCriador().getIdUsuario().equals(usuarioLogado.getIdUsuario())) {
+        if (!ehCriadorDoProjeto(projeto, usuarioLogado)) {
             throw new BusinessException("Apenas o proprietário do projeto pode aceitar esta proposta.", "NAO_E_PROPRIETARIO_PROJETO");
         }
 
-        // Check if there's a pending contract linked to this proposal
-        if (contraPropostaRepository.existsByProposta_IdPropostaAndStatus(
-                idProposta, com.pitcherx.model.ContraProposta.StatusContraProposta.PENDENTE)) {
+        if (Proposta.ACORDADA.equals(proposta.getStatusProposta())) {
+            throw new BusinessException("Os termos desta proposta já foram acordados. Formalize o contrato para concluir.", "PROPOSTA_JA_ACORDADA");
+        }
+        if (!Proposta.PENDENTE.equals(proposta.getStatusProposta())) {
+            throw new BusinessException("Esta proposta já foi processada!", "PROPOSTA_JA_DECIDIDA");
+        }
+
+        if (contraPropostaRepository.existsByProposta_IdPropostaAndStatus(idProposta, ContraProposta.StatusContraProposta.PENDENTE)) {
             throw new BusinessException("Há uma contraproposta aguardando resposta. Aguarde a decisão do autor antes de aceitar.", "CONTRAPROPOSTA_PENDENTE");
         }
 
-        Contrato contrato = contratoRepository.findByPropostaIdAndStatusContrato(idProposta, "PENDENTE");
-        if (contrato != null) {
-            throw new IllegalArgumentException("Existe um contrato pendente para esta proposta. Por favor, aceite o contrato primeiro.");
+        proposta.setStatusProposta(Proposta.ACORDADA);
+        Proposta salvo = propostaRepository.save(proposta);
+
+        notificador.notificar(proposta.getUsuario(), "Proposta aceita",
+                "O criador do projeto \"" + projeto.getNomeProjeto() + "\" aceitou sua proposta #" + proposta.getIdProposta()
+                        + ". Os termos estão acordados e o contrato será formalizado.",
+                "PROPOSTA_ACEITA", proposta.getIdProposta());
+
+        return propostaMapper.toDTO(salvo);
+    }
+
+    /**
+     * Conclusão da negociação, chamada na confirmação do contrato pelo criador: a proposta vira
+     * ACEITA, o autor é vinculado como SÓCIO e o valor do contrato (o acordado) entra no arrecadado.
+     * Se a proposta já estava ACEITA (dados do fluxo antigo), nada é somado de novo.
+     */
+    @Transactional
+    public void concluirNegociacao(Proposta proposta, Double valorAcordado) {
+        if (Proposta.ACEITA.equals(proposta.getStatusProposta())) return;
+        if (!Proposta.ACORDADA.equals(proposta.getStatusProposta())) {
+            throw new BusinessException("A proposta precisa estar com os termos acordados para concluir o contrato.", "PROPOSTA_NAO_ACORDADA");
         }
+        Projeto projeto = proposta.getProjeto();
+        proposta.setStatusProposta(Proposta.ACEITA);
 
-        proposta.setStatusProposta("ACEITA");
-
-        // Criar vínculo ProjetoUsuario com tipo SOCIO
         Optional<TipoVinculo> tipoSocio = tipoVinculoRepository.findByNomeTipoVinculo("SOCIO");
         if (tipoSocio.isPresent()) {
             boolean jaVinculado = projetoUsuarioRepository.existsByUsuario_IdUsuarioAndProjeto_IdProjeto(
@@ -140,30 +167,54 @@ public class PropostaService {
         }
 
         Double valorAtual = projeto.getValorArrecadado() != null ? projeto.getValorArrecadado() : 0.0;
-        projeto.setValorArrecadado(valorAtual + (proposta.getValorProposta() != null ? proposta.getValorProposta() : 0.0));
+        projeto.setValorArrecadado(valorAtual + (valorAcordado != null ? valorAcordado : 0.0));
         projetoRepository.save(projeto);
-
-        Proposta salvo = propostaRepository.save(proposta);
-        return propostaMapper.toDTO(salvo);
+        propostaRepository.save(proposta);
     }
 
+    private boolean ehCriadorDoProjeto(Projeto projeto, Usuario usuario) {
+        return projeto != null && projeto.getUsuarioCriador() != null && usuario != null
+                && projeto.getUsuarioCriador().getIdUsuario().equals(usuario.getIdUsuario());
+    }
+
+    /**
+     * Recusa pelo criador: enquanto a proposta está em negociação (PENDENTE) ou, já acordada,
+     * antes de existir contrato. Contrapropostas em aberto são encerradas junto.
+     */
     @Transactional
     public PropostaResponseDTO recusarProposta(Long idProposta, Usuario usuarioLogado) {
-        Proposta proposta = propostaRepository.findById(idProposta)
+        Proposta proposta = propostaRepository.findByIdParaAtualizar(idProposta)
                 .orElseThrow(() -> new EntityNotFoundException("Sem proposta com o ID informado!"));
-
-        if (!"PENDENTE".equals(proposta.getStatusProposta())) {
-            throw new IllegalArgumentException("Esta proposta já foi processada!");
-        }
 
         // Somente o proprietário do projeto pode recusar
         Projeto projeto = proposta.getProjeto();
-        if (projeto != null && !projeto.getUsuarioCriador().getIdUsuario().equals(usuarioLogado.getIdUsuario())) {
+        if (!ehCriadorDoProjeto(projeto, usuarioLogado)) {
             throw new BusinessException("Apenas o proprietário do projeto pode recusar esta proposta.", "NAO_E_PROPRIETARIO_PROJETO");
         }
 
-        proposta.setStatusProposta("RECUSADA");
+        String status = proposta.getStatusProposta();
+        if (Proposta.ACORDADA.equals(status)) {
+            if (contratoRepository.existsByPropostaId(idProposta)) {
+                throw new BusinessException("Esta proposta já tem contrato formalizado. Exclua o contrato pendente antes de recusar.", "PROPOSTA_COM_CONTRATO");
+            }
+        } else if (!Proposta.PENDENTE.equals(status)) {
+            throw new BusinessException("Esta proposta já foi processada!", "PROPOSTA_JA_DECIDIDA");
+        }
+
+        for (ContraProposta cp : contraPropostaRepository.findByProposta_IdPropostaAndStatus(idProposta, ContraProposta.StatusContraProposta.PENDENTE)) {
+            cp.setStatus(ContraProposta.StatusContraProposta.REJEITADA);
+            cp.setDataDecisao(LocalDateTime.now());
+            cp.setJustificativaDecisao("Encerrada: a proposta foi recusada pelo criador do projeto.");
+            contraPropostaRepository.save(cp);
+        }
+
+        proposta.setStatusProposta(Proposta.RECUSADA);
         Proposta salvo = propostaRepository.save(proposta);
+
+        notificador.notificar(proposta.getUsuario(), "Proposta recusada",
+                "Sua proposta #" + proposta.getIdProposta() + " no projeto \"" + projeto.getNomeProjeto() + "\" foi recusada.",
+                "PROPOSTA_RECUSADA", proposta.getIdProposta());
+
         return propostaMapper.toDTO(salvo);
     }
 
@@ -183,8 +234,11 @@ public class PropostaService {
             throw new BusinessException("Não é possível editar a proposta pois há uma contraproposta pendente.", "CONTRAPROPOSTA_PENDENTE");
         }
 
-        if (!"PENDENTE".equals(proposta.getStatusProposta())) {
+        if (!Proposta.PENDENTE.equals(proposta.getStatusProposta())) {
             throw new BusinessException("Uma proposta já decidida não pode ser editada.", "PROPOSTA_JA_DECIDIDA");
+        }
+        if (propostaRequestDTO.valorProposta() != null && propostaRequestDTO.valorProposta() < 0) {
+            throw new BusinessException("O valor da proposta não pode ser negativo.", "VALOR_INVALIDO");
         }
         if (proposta.getProjeto() != null && !proposta.getProjeto().getIdProjeto().equals(propostaRequestDTO.projetoId())) {
             throw new BusinessException("A proposta não pode ser movida para outro projeto.", "PROPOSTA_PROJETO_IMUTAVEL");
@@ -205,8 +259,14 @@ public class PropostaService {
         if (!proposta.getUsuario().getIdUsuario().equals(usuarioLogado.getIdUsuario())) {
             throw new BusinessException("Apenas o dono da proposta pode deletá-la.", "NAO_E_DONO_PROPOSTA");
         }
-        if ("ACEITA".equals(proposta.getStatusProposta())) {
+        if (Proposta.ACEITA.equals(proposta.getStatusProposta())) {
             throw new BusinessException("Uma proposta aceita não pode ser cancelada.", "PROPOSTA_ACEITA");
+        }
+        if (Proposta.ACORDADA.equals(proposta.getStatusProposta())) {
+            throw new BusinessException("Os termos desta proposta já foram acordados e o contrato está em formalização; ela não pode mais ser cancelada.", "PROPOSTA_ACORDADA");
+        }
+        if (contratoRepository.existsByPropostaId(idProposta)) {
+            throw new BusinessException("Esta proposta está vinculada a um contrato e não pode ser cancelada.", "PROPOSTA_COM_CONTRATO");
         }
 
         // Bloquear se houver contraproposta pendente
@@ -216,7 +276,10 @@ public class PropostaService {
         }
 
         try {
+            // O histórico de contrapropostas (já decididas) sai junto com a proposta cancelada.
+            contraPropostaRepository.deleteAll(contraPropostaRepository.findByProposta_IdProposta(idProposta));
             propostaRepository.delete(proposta);
+            propostaRepository.flush();
         } catch (DataIntegrityViolationException e) {
             throw new IllegalArgumentException("Não é possível deletar esta proposta, pois ela está associada a outras entidades.");
         }

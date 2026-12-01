@@ -40,7 +40,7 @@ public class ContratoController {
 
     @PostMapping
     @PreAuthorize("hasAnyRole('ADMIN','USUARIO','EMPRESA')")
-    @Operation(summary = "Criar contrato", description = "Cria um novo contrato com os dados fornecidos.")
+    @Operation(summary = "Formalizar contrato", description = "Criador do projeto (ou admin) formaliza o contrato de uma proposta com termos acordados (ACORDADA). Um contrato por proposta; o valor é o acordado na negociação.")
     public ResponseEntity<ContratoResponseDTO> createContrato(@Valid @RequestBody ContratoRequestDTO contratoRequestDTO){
         ContratoResponseDTO contratoResponseDTO = contratoService.criarContrato(contratoRequestDTO);
         return ResponseEntity.status(HttpStatus.CREATED).body(contratoResponseDTO);
@@ -48,7 +48,7 @@ public class ContratoController {
 
     @PutMapping("/{id}/aceitar")
     @PreAuthorize("hasAnyRole('ADMIN','USUARIO','EMPRESA')")
-    @Operation(summary = "Aceitar contrato", description = "Aceite do contrato pelo autor da proposta (ou admin). O valor entra no arrecadado quando a proposta é aceita.")
+    @Operation(summary = "Confirmar contrato", description = "Confirmação do contrato pelo criador do projeto (ou admin): contrato ACEITE, proposta ACEITA, autor vinculado como sócio e valor acordado somado ao arrecadado.")
     public ResponseEntity<ContratoResponseDTO> aceitarContrato(@PathVariable Long id){
         ContratoResponseDTO contratoResponseDTO = contratoService.aceitarContrato(id);
         return ResponseEntity.status(HttpStatus.OK).body(contratoResponseDTO);

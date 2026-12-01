@@ -73,7 +73,7 @@ public class ContraPropostaService {
 
     @Transactional
     public ContraPropostaResponseDTO criarContraProposta(ContraPropostaRequestDTO requestDTO, Usuario usuarioLogado) {
-        Proposta proposta = propostaRepository.findById(requestDTO.idProposta())
+        Proposta proposta = propostaRepository.findByIdParaAtualizar(requestDTO.idProposta())
                 .orElseThrow(() -> new EntityNotFoundException("Sem proposta com o ID informado"));
 
         Projeto projeto = proposta.getProjeto();
@@ -82,9 +82,13 @@ public class ContraPropostaService {
         if (projeto.getUsuarioCriador() == null || !projeto.getUsuarioCriador().getIdUsuario().equals(usuarioLogado.getIdUsuario())) {
             throw new BusinessException("Apenas o proprietário do projeto pode criar contrapropostas.", "NAO_E_PROPRIETARIO_PROJETO");
         }
-        if (!"PENDENTE".equals(proposta.getStatusProposta())) {
+        if (Proposta.ACORDADA.equals(proposta.getStatusProposta())) {
+            throw new BusinessException("Os termos desta proposta já foram acordados; siga para a formalização do contrato.", "PROPOSTA_JA_ACORDADA");
+        }
+        if (!Proposta.PENDENTE.equals(proposta.getStatusProposta())) {
             throw new BusinessException("Esta proposta já foi decidida e não aceita contrapropostas.", "PROPOSTA_JA_DECIDIDA");
         }
+        validarValor(requestDTO.valorContraProposta());
         // Uma negociação por vez: não deixa duas contrapropostas aguardando resposta.
         if (contraPropostaRepository.existsByProposta_IdPropostaAndStatus(proposta.getIdProposta(), ContraProposta.StatusContraProposta.PENDENTE)) {
             throw new BusinessException("Já existe uma contraproposta aguardando resposta para esta proposta.", "CONTRAPROPOSTA_PENDENTE");
@@ -125,24 +129,34 @@ public class ContraPropostaService {
             throw new BusinessException("Para aceitar, o status deve ser ACEITA.", "STATUS_INVALIDO");
         }
 
+        // Trava a proposta: o aceite da contraproposta muda o status e o valor dela.
+        Proposta propostaAcordada = propostaRepository.findByIdParaAtualizar(contraProposta.getProposta().getIdProposta())
+                .orElseThrow(() -> new EntityNotFoundException("Sem proposta com o ID informado"));
+        if (!Proposta.PENDENTE.equals(propostaAcordada.getStatusProposta())) {
+            throw new BusinessException("A proposta não está mais em negociação.", "PROPOSTA_JA_DECIDIDA");
+        }
+
         contraProposta.setStatus(ContraProposta.StatusContraProposta.ACEITA);
         contraProposta.setDataDecisao(LocalDateTime.now());
         contraProposta.setJustificativaDecisao(decisionDTO.justificativa());
 
         ContraProposta salvo = contraPropostaRepository.save(contraProposta);
-        // Os termos acordados passam a valer na proposta: é o valor dela que entra no
-        // arrecadado quando o criador fizer o aceite final.
+
+        // Os termos acordados passam a valer na proposta: o valor da contraproposta é o que vai
+        // para o contrato e para o arrecadado. A proposta sai de PENDENTE e entra na etapa de
+        // formalização do contrato pelo criador do projeto (ACORDADA).
         if (contraProposta.getValorContraProposta() != null) {
-            Proposta propostaAcordada = contraProposta.getProposta();
             propostaAcordada.setValorProposta(contraProposta.getValorContraProposta());
-            propostaRepository.save(propostaAcordada);
         }
+        propostaAcordada.setStatusProposta(Proposta.ACORDADA);
+        propostaRepository.save(propostaAcordada);
 
         // Notificar quem criou a contraproposta
         Usuario criadorContraProposta = contraProposta.getUsuario();
         criarNotificacao(criadorContraProposta.getIdUsuario(),
                 "Contraproposta aceita",
-                "Sua contraproposta na proposta #" + contraProposta.getProposta().getIdProposta() + " foi aceita.",
+                "Sua contraproposta na proposta #" + propostaAcordada.getIdProposta()
+                        + " foi aceita. Os termos estão acordados: formalize e confirme o contrato.",
                 "CONTRAPROPOSTA_ACEITA", salvo.getIdContraProposta());
 
         return contraPropostaMapper.toDTO(salvo);
@@ -160,6 +174,10 @@ public class ContraPropostaService {
 
         if (contraProposta.getStatus() != ContraProposta.StatusContraProposta.PENDENTE) {
             throw new BusinessException("Esta contraproposta já foi decidida.", "CONTRAPROPOSTA_JA_DECIDIDA");
+        }
+
+        if (!Proposta.PENDENTE.equals(contraProposta.getProposta().getStatusProposta())) {
+            throw new BusinessException("A proposta não está mais em negociação.", "PROPOSTA_JA_DECIDIDA");
         }
 
         if (!"REJEITADA".equalsIgnoreCase(decisionDTO.status())) {
@@ -206,6 +224,11 @@ public class ContraPropostaService {
             throw new BusinessException("A contraproposta não pode ser movida para outra proposta.", "CONTRAPROPOSTA_PROPOSTA_IMUTAVEL");
         }
 
+        if (!Proposta.PENDENTE.equals(proposta.getStatusProposta())) {
+            throw new BusinessException("A proposta não está mais em negociação.", "PROPOSTA_JA_DECIDIDA");
+        }
+        validarValor(requestDTO.valorContraProposta());
+
         contraProposta.setDescricaoContraProposta(requestDTO.descricaoContraProposta());
         contraProposta.setValorContraProposta(requestDTO.valorContraProposta());
         contraProposta.setProposta(proposta);
@@ -228,6 +251,11 @@ public class ContraPropostaService {
             throw new BusinessException("Apenas quem criou a contraproposta ou um admin pode deletá-la.", "NAO_PODE_DELETAR");
         }
 
+        // A contraproposta aceita é o registro dos termos acordados (valor do contrato): não sai.
+        if (contraProposta.getStatus() == ContraProposta.StatusContraProposta.ACEITA) {
+            throw new BusinessException("Uma contraproposta aceita registra os termos acordados e não pode ser excluída.", "CONTRAPROPOSTA_ACEITA");
+        }
+
         contraPropostaRepository.deleteById(idContraProposta);
     }
 
@@ -238,6 +266,12 @@ public class ContraPropostaService {
     public boolean existeContraPropostaPendenteParaProposta(Long propostaId) {
         return contraPropostaRepository.existsByProposta_IdPropostaAndStatus(
                 propostaId, ContraProposta.StatusContraProposta.PENDENTE);
+    }
+
+    private void validarValor(Double valor) {
+        if (valor != null && valor < 0) {
+            throw new BusinessException("O valor da contraproposta não pode ser negativo.", "VALOR_INVALIDO");
+        }
     }
 
     private void criarNotificacao(Long usuarioId, String titulo, String mensagem, String tipo, Long referenciaId) {

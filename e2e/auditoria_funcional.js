@@ -510,17 +510,11 @@ async function print(page, nome) {
       await pe.context().close();
     }
 
-    // investidores (sócio) e contratos: proposta aceita vira sócio; contrato pela tela de contratos
+    // investidores (sócio) e contratos: o dono aceita os termos (proposta ACORDADA), formaliza o
+    // contrato pela tela e o confirma; só então quem propôs vira sócio e o valor entra no arrecadado.
     const prop = (await api("/proposta", bia.token, "POST", { descricaoProposta: "Aporte da auditoria", valorProposta: 2000, projetoId: proj.idProjeto })).body;
     await api(`/proposta/aceitar/${prop.idProposta}`, ana.token, "PUT");
     await pa.goto(`${BASE}/projetos/${proj.idProjeto}`, { waitUntil: "networkidle" });
-    const secaoPropostas = pa.locator("section, div").filter({ has: pa.getByRole("heading", { name: /Propostas/ }) }).last();
-    ok("o dono vê quem investiu (proposta aceita, com nome e valor)", (await ve(secaoPropostas.getByText(/Bia Auditoria/), 10000)) && (await ve(secaoPropostas.getByText(/2\.000/), 5000)));
-    const equipe = (await api(`/projeto-usuario/projeto/${proj.idProjeto}`, ana.token)).body ?? [];
-    const vinculoBia = equipe.find((v) => v.usuarioId === bia.id)?.nomeTipoVinculo;
-    if (vinculoBia === "SOCIO") ok("quem teve a proposta aceita vira SÓCIO na equipe", true);
-    else pendenciaBackend("quem teve a proposta aceita vira SÓCIO na equipe", `continua ${vinculoBia}: o backend só cria o vínculo SÓCIO se a pessoa ainda não tiver nenhum (quem aceitou os termos antes já é VISUALIZADOR)`);
-    ok("projeto mostra o valor arrecadado", await ve(pa.getByText(/2\.000/), 8000));
     // documentos: termo de vínculo criado pelo dono do projeto
     await pa.getByRole("button", { name: "Novo termo" }).click();
     await pa.locator("#termo-vinculo-titulo").fill(`Confidencialidade ${sufixo}`);
@@ -528,7 +522,7 @@ async function print(page, nome) {
     await pa.getByRole("button", { name: "Cadastrar termo" }).click();
     ok("termo de vínculo criado pela tela", await ve(pa.getByText(`Confidencialidade ${sufixo}`), 8000));
 
-    // contrato: o dono cria pela tela e quem fez a proposta aceita pela tela
+    // contrato: o dono formaliza pela tela; quem fez a proposta acompanha; o dono confirma
     await pa.goto(`${BASE}/contratos`, { waitUntil: "networkidle" });
     ok("contratos: página abre", await ve(pa.getByRole("heading", { name: /Contratos/ }), 8000));
     await pa.getByRole("button", { name: "Novo contrato" }).first().click();
@@ -542,21 +536,32 @@ async function print(page, nome) {
     await pa.waitForTimeout(600);
     const opcoesProp = await pa.locator("#contrato-proposta option").evaluateAll((os) => os.map((o) => o.value).filter(Boolean));
     if (opcoesProp.length) await pa.locator("#contrato-proposta").selectOption(opcoesProp[0]);
-    await pa.getByRole("button", { name: "Criar contrato" }).click();
-    ok("contrato criado pela tela", await ve(pa.getByText(`Contrato Auditoria ${sufixo}`), 10000), `propostas no formulário: ${opcoesProp.length}`);
+    await pa.getByRole("button", { name: "Formalizar contrato" }).click();
+    ok("contrato formalizado pela tela", await ve(pa.getByText(`Contrato Auditoria ${sufixo}`), 10000), `propostas no formulário: ${opcoesProp.length}`);
     const pi = await abrir(bia);
     await pi.goto(`${BASE}/contratos`, { waitUntil: "networkidle" });
-    const aceitar = pi.locator("li, article").filter({ hasText: `Contrato Auditoria ${sufixo}` }).getByRole("button", { name: "Aceitar contrato" });
-    if (await ve(aceitar, 8000)) {
-      await aceitar.first().click();
-      const ca = pi.getByRole("alertdialog");
-      if (await ve(ca, 4000)) await ca.getByRole("button", { name: "Aceitar", exact: true }).click();
-      await pi.waitForTimeout(2000);
-      const lista = (await api("/contrato", bia.token)).body ?? [];
-      const contrato = (Array.isArray(lista) ? lista : lista.content ?? []).find((c) => c.tituloContrato === `Contrato Auditoria ${sufixo}`);
-      ok("quem fez a proposta aceita o contrato pela tela", /ACEIT/.test(contrato?.statusContrato ?? contrato?.status ?? ""), JSON.stringify(contrato).slice(0, 160));
-    } else ok("quem fez a proposta vê 'Aceitar contrato'", false, "botão não encontrado");
+    const cartaoBia = pi.locator("li, article").filter({ hasText: `Contrato Auditoria ${sufixo}` });
+    ok("quem fez a proposta vê o contrato aguardando o dono, sem botão de confirmar",
+      (await ve(cartaoBia.getByText("Aguardando a confirmação do criador do projeto."), 8000)) && (await cartaoBia.getByRole("button", { name: "Confirmar contrato" }).count()) === 0);
     await pi.context().close();
+    const confirmarBtn = pa.locator("li, article").filter({ hasText: `Contrato Auditoria ${sufixo}` }).getByRole("button", { name: "Confirmar contrato" });
+    if (await ve(confirmarBtn, 8000)) {
+      await confirmarBtn.first().click();
+      const ca = pa.getByRole("alertdialog");
+      if (await ve(ca, 4000)) await ca.getByRole("button", { name: "Confirmar contrato", exact: true }).click();
+      await pa.waitForTimeout(2000);
+      const lista = (await api("/contrato", ana.token)).body ?? [];
+      const contrato = (Array.isArray(lista) ? lista : lista.content ?? []).find((c) => c.tituloContrato === `Contrato Auditoria ${sufixo}`);
+      ok("o dono confirma o contrato pela tela (contrato ACEITE, proposta ACEITA)", contrato?.statusContrato === "ACEITE" && contrato?.statusProposta === "ACEITA", JSON.stringify(contrato).slice(0, 200));
+    } else ok("o dono vê 'Confirmar contrato'", false, "botão não encontrado");
+    await pa.goto(`${BASE}/projetos/${proj.idProjeto}`, { waitUntil: "networkidle" });
+    const secaoPropostas = pa.locator("section, div").filter({ has: pa.getByRole("heading", { name: /Propostas/ }) }).last();
+    ok("o dono vê quem investiu (proposta aceita, com nome e valor)", (await ve(secaoPropostas.getByText(/Bia Auditoria/), 10000)) && (await ve(secaoPropostas.getByText(/2\.000/), 5000)));
+    const equipe = (await api(`/projeto-usuario/projeto/${proj.idProjeto}`, ana.token)).body ?? [];
+    const vinculoBia = equipe.find((v) => v.usuarioId === bia.id)?.nomeTipoVinculo;
+    if (vinculoBia === "SOCIO") ok("quem teve o contrato confirmado vira SÓCIO na equipe", true);
+    else pendenciaBackend("quem teve o contrato confirmado vira SÓCIO na equipe", `continua ${vinculoBia}: o backend só cria o vínculo SÓCIO se a pessoa ainda não tiver nenhum (quem aceitou os termos antes já é VISUALIZADOR)`);
+    ok("projeto mostra o valor arrecadado", await ve(pa.getByText(/2\.000/), 8000));
   }
 
   // ================================================================== erros

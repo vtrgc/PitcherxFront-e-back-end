@@ -94,7 +94,7 @@ export default function SinoNotificacoes() {
       definirNaoLidas((atual) => atual - 1);
       marcarNotificacaoComoLida(n.idNotificacao).catch(() => atualizarNaoLidas());
     }
-    router.push(destinoNotificacao(n.tipo)?.href ?? "/notificacoes");
+    router.push(destinoNotificacao(n.tipo, n.referenciaId)?.href ?? "/notificacoes");
   }
 
   async function marcarTodas() {

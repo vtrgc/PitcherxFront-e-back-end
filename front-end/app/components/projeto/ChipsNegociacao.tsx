@@ -2,6 +2,7 @@ import { cls } from "../ui/estilos";
 
 const ROTULO: Record<string, string> = {
   PENDENTE: "Pendente",
+  ACORDADA: "Acordada",
   ACEITA: "Aceita",
   ACEITE: "Aceito",
   RECUSADA: "Recusada",
@@ -16,7 +17,7 @@ const ESTILO_NEGATIVO =
 /** Status de proposta, contraproposta ou contrato. */
 export function ChipStatusNegociacao({ status }: { status: string | null | undefined }) {
   const s = status || "PENDENTE";
-  const classe = s === "PENDENTE" ? ESTILO_PENDENTE : s === "ACEITA" || s === "ACEITE" ? cls.chipAtivo : ESTILO_NEGATIVO;
+  const classe = s === "PENDENTE" ? ESTILO_PENDENTE : s === "ACEITA" || s === "ACEITE" || s === "ACORDADA" ? cls.chipAtivo : ESTILO_NEGATIVO;
   return <span className={classe}>{ROTULO[s] ?? s}</span>;
 }
 

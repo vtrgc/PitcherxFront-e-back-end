@@ -32,6 +32,10 @@ const ICONES: Record<string, typeof Bell> = {
   [TIPO_NOTIFICACAO.CONTRAPROPOSTA_RECEBIDA]: HandCoins,
   [TIPO_NOTIFICACAO.CONTRAPROPOSTA_ACEITA]: HandCoins,
   [TIPO_NOTIFICACAO.CONTRAPROPOSTA_REJEITADA]: HandCoins,
+  [TIPO_NOTIFICACAO.PROPOSTA_ACEITA]: HandCoins,
+  [TIPO_NOTIFICACAO.PROPOSTA_RECUSADA]: HandCoins,
+  [TIPO_NOTIFICACAO.CONTRATO_PENDENTE]: FileCheck2,
+  [TIPO_NOTIFICACAO.CONTRATO_CONFIRMADO]: FileCheck2,
   [TIPO_NOTIFICACAO.DENUNCIA_NOVA]: Flag,
   [TIPO_NOTIFICACAO.DENUNCIA_APELACAO]: Scale,
   [TIPO_NOTIFICACAO.DENUNCIA_RESULTADO]: Flag,
@@ -64,8 +68,15 @@ const TONS: Record<TomNotificacao, { vivo: string; suave: string; barra: string 
 
 
 /** Para onde cada tipo de notificação leva (a tela que resolve o assunto). */
-export function destinoNotificacao(tipo: string): { href: string; rotulo: string } | null {
+export function destinoNotificacao(tipo: string, referenciaId?: number | null): { href: string; rotulo: string } | null {
+  const ref = typeof referenciaId === "number" ? referenciaId : null;
   switch (tipo) {
+    case TIPO_NOTIFICACAO.PROPOSTA_ACEITA:
+    case TIPO_NOTIFICACAO.PROPOSTA_RECUSADA:
+      return { href: ref != null ? `/propostas/${ref}` : "/propostas?aba=enviadas", rotulo: "Ver negociação" };
+    case TIPO_NOTIFICACAO.CONTRATO_PENDENTE:
+    case TIPO_NOTIFICACAO.CONTRATO_CONFIRMADO:
+      return { href: ref != null ? `/contratos/${ref}` : "/contratos", rotulo: "Ver contrato" };
     case TIPO_NOTIFICACAO.CONTRAPROPOSTA_RECEBIDA:
       return { href: "/propostas?aba=contras-recebidas", rotulo: "Responder contraproposta" };
     case TIPO_NOTIFICACAO.CONTRAPROPOSTA_ACEITA:
@@ -113,7 +124,7 @@ export default function NotificacaoCard({ notificacao, resposta, ocupado, marcan
   const solicitacao =
     notificacao.tipo === TIPO_NOTIFICACAO.CONEXAO_SOLICITADA && typeof notificacao.referenciaId === "number" && !!onAceitar && !!onRecusar;
   const naoLida = !notificacao.lida;
-  const destino = destinoNotificacao(notificacao.tipo);
+  const destino = destinoNotificacao(notificacao.tipo, notificacao.referenciaId);
 
   return (
     <li

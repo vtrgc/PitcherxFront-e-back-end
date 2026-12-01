@@ -61,7 +61,7 @@ public class PropostaController {
 
     @PutMapping("/aceitar/{id}")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Aceitar Proposta", description = "Aceita uma proposta (apenas proprietário do projeto)")
+    @Operation(summary = "Aceitar Proposta", description = "Criador do projeto aceita os termos: PENDENTE -> ACORDADA. A negociação é concluída na confirmação do contrato.")
     public ResponseEntity<PropostaResponseDTO> aceitarProposta(@PathVariable Long id,
                                                                @AuthenticationPrincipal Usuario usuarioLogado){
         PropostaResponseDTO propostaResponseDTO = propostaService.aceitarProposta(id, usuarioLogado);
@@ -70,7 +70,7 @@ public class PropostaController {
 
     @PutMapping("/recusar/{id}")
     @PreAuthorize("isAuthenticated()")
-    @Operation(summary = "Recusar Proposta", description = "Recusa uma proposta (apenas proprietário do projeto)")
+    @Operation(summary = "Recusar Proposta", description = "Recusa uma proposta em negociação, ou acordada ainda sem contrato (apenas proprietário do projeto)")
     public ResponseEntity<PropostaResponseDTO> recusarProposta(@PathVariable Long id,
                                                                @AuthenticationPrincipal Usuario usuarioLogado){
         PropostaResponseDTO propostaResponseDTO = propostaService.recusarProposta(id, usuarioLogado);

@@ -2,12 +2,18 @@
  * Situação de uma negociação (proposta + contrapropostas), sempre derivada dos status reais
  * devolvidos pela API. O rótulo muda conforme o papel de quem está vendo.
  *
- * Regras do backend levadas em conta:
- *  - só o CRIADOR do projeto cria contraproposta; só o AUTOR da proposta aceita/rejeita;
- *  - o autor não edita nem cancela a proposta enquanto houver contraproposta PENDENTE;
- *  - o servidor NÃO impede duas contrapropostas pendentes ao mesmo tempo — o front impede.
+ * Etapas (as mesmas do backend; proposta, contraproposta e contrato ficam sincronizados):
+ *  1. PENDENTE  — em negociação: o CRIADOR do projeto aceita, recusa ou contrapropõe; o AUTOR da
+ *                 proposta aceita ou rejeita (com justificativa) cada contraproposta;
+ *  2. ACORDADA  — termos fechados (aceite do criador ou contraproposta aceita pelo autor; o valor
+ *                 da proposta passa a ser o acordado). O CRIADOR formaliza o contrato;
+ *  3. contrato PENDENTE — o CRIADOR confirma o contrato principal;
+ *  4. ACEITA    — contrato confirmado (ACEITE): o autor é sócio e o valor entrou no arrecadado.
+ *  RECUSADA encerra a negociação. O autor não edita nem cancela a proposta fora da etapa 1, nem
+ *  com contraproposta pendente; só há uma contraproposta pendente e um contrato por proposta.
  */
 import type { ContraProposta } from "../types/ContraProposta";
+import type { Contrato } from "../types/Contrato";
 import type { Proposta } from "../types/Proposta";
 
 export type PapelNegociacao = "dono" | "autor" | "outro";
@@ -15,8 +21,9 @@ export type PapelNegociacao = "dono" | "autor" | "outro";
 export type CodigoSituacao =
   | "aguardando_dono" // proposta pendente, sem contraproposta em aberto
   | "contra_pendente" // há contraproposta aguardando o autor
-  | "contra_aceita" // a última contraproposta foi aceita; falta o aceite final da proposta
   | "contra_rejeitada" // a última contraproposta foi rejeitada; o dono pode responder de novo
+  | "acordada" // termos acordados; o criador precisa formalizar o contrato
+  | "contrato_pendente" // contrato formalizado; o criador precisa confirmá-lo
   | "aceita"
   | "recusada";
 
@@ -47,19 +54,61 @@ export function temContraPendente(contras: ContraProposta[]): boolean {
   return contras.some((c) => statusContra(c) === "PENDENTE");
 }
 
-export function situacaoNegociacao(proposta: Proposta, contras: ContraProposta[], papel: PapelNegociacao): SituacaoNegociacao {
+/** Etapa em que a proposta permite formalizar um contrato (termos acordados). */
+export function propostaAcordada(proposta: Pick<Proposta, "statusProposta"> | null | undefined): boolean {
+  return proposta?.statusProposta === "ACORDADA";
+}
+
+/** Contrato que formaliza a proposta (no máximo um; o mais recente, por segurança). */
+export function contratoDaProposta(propostaId: number, contratos: Contrato[]): Contrato | null {
+  return contratos.filter((c) => c.propostaId === propostaId).sort((a, b) => b.idContrato - a.idContrato)[0] ?? null;
+}
+
+/**
+ * `contrato`: o contrato da proposta (null = ainda não existe; undefined = não carregado).
+ */
+export function situacaoNegociacao(
+  proposta: Proposta,
+  contras: ContraProposta[],
+  papel: PapelNegociacao,
+  contrato?: Contrato | null
+): SituacaoNegociacao {
   const status = proposta.statusProposta || "PENDENTE";
   if (status === "ACEITA") {
     return {
       codigo: "aceita",
-      rotulo: "Proposta aceita",
-      dica: papel === "autor" ? "Você agora é sócio do projeto." : "O autor passou a ser sócio do projeto.",
+      rotulo: "Negociação concluída",
+      dica: papel === "autor" ? "Contrato confirmado: você agora é sócio do projeto." : "Contrato confirmado: o autor passou a ser sócio do projeto.",
       tom: "positivo",
       minhaVez: false,
     };
   }
   if (status === "RECUSADA") {
     return { codigo: "recusada", rotulo: "Proposta recusada", dica: "A negociação foi encerrada.", tom: "negativo", minhaVez: false };
+  }
+  if (status === "ACORDADA") {
+    if (contrato && contrato.statusContrato === "PENDENTE") {
+      return {
+        codigo: "contrato_pendente",
+        rotulo: papel === "dono" ? "Confirme o contrato" : "Contrato em formalização",
+        dica:
+          papel === "dono"
+            ? "O contrato foi formalizado. Revise e confirme o contrato para concluir a negociação."
+            : "O contrato foi formalizado e aguarda a confirmação do criador do projeto.",
+        tom: papel === "dono" ? "acao" : "pendente",
+        minhaVez: papel === "dono",
+      };
+    }
+    return {
+      codigo: "acordada",
+      rotulo: papel === "dono" ? "Formalize o contrato" : "Termos acordados",
+      dica:
+        papel === "dono"
+          ? "Os termos foram acordados. Formalize e confirme o contrato para concluir a negociação."
+          : "Os termos foram acordados. Aguardando o criador do projeto formalizar o contrato.",
+      tom: papel === "dono" ? "acao" : "positivo",
+      minhaVez: papel === "dono",
+    };
   }
   const ultima = contras[contras.length - 1];
   if (temContraPendente(contras)) {
@@ -69,20 +118,9 @@ export function situacaoNegociacao(proposta: Proposta, contras: ContraProposta[]
       dica:
         papel === "autor"
           ? "Aceite ou rejeite a contraproposta do criador do projeto."
-          : papel === "dono"
-          ? "Aguardando a resposta do autor da proposta."
           : "Aguardando a resposta do autor da proposta.",
       tom: papel === "autor" ? "acao" : "pendente",
       minhaVez: papel === "autor",
-    };
-  }
-  if (ultima && statusContra(ultima) === "ACEITA") {
-    return {
-      codigo: "contra_aceita",
-      rotulo: "Contraproposta aceita",
-      dica: papel === "dono" ? "Os termos foram acordados: finalize aceitando a proposta." : "Aguardando o aceite final do criador do projeto.",
-      tom: papel === "dono" ? "acao" : "positivo",
-      minhaVez: papel === "dono",
     };
   }
   if (ultima && statusContra(ultima) === "REJEITADA") {
@@ -103,8 +141,12 @@ export function situacaoNegociacao(proposta: Proposta, contras: ContraProposta[]
   };
 }
 
-/** Valor que está na mesa: o da última contraproposta aceita, senão o da proposta. */
+/**
+ * Valor que está na mesa. Ao aceitar uma contraproposta o backend grava o valor dela na proposta,
+ * então o da proposta já é o acordado; a contraproposta aceita só é usada como reserva.
+ */
 export function valorAcordado(proposta: Proposta, contras: ContraProposta[]): number | null {
+  if (proposta.valorProposta != null) return proposta.valorProposta;
   const aceita = [...contras].reverse().find((c) => statusContra(c) === "ACEITA");
-  return aceita?.valorContraProposta ?? proposta.valorProposta ?? null;
+  return aceita?.valorContraProposta ?? null;
 }

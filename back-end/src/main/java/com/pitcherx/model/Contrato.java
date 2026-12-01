@@ -16,6 +16,10 @@ import java.time.LocalDateTime;
 @Table(name = "contrato")
 public class Contrato {
 
+    /** PENDENTE: formalizado pelo criador, aguardando a confirmação dele; ACEITE: confirmado (final). */
+    public static final String PENDENTE = "PENDENTE";
+    public static final String ACEITE = "ACEITE";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_contrato")
@@ -45,6 +49,10 @@ public class Contrato {
     private Proposta proposta;
 
     @Column(name = "status_contrato")
-    private String statusContrato = "PENDENTE";
+    private String statusContrato = PENDENTE;
+
+    /** Valor acordado na negociação (copiado da proposta pelo servidor; não vem do cliente). */
+    @Column(name = "valor_contrato")
+    private Double valorContrato;
 
 }

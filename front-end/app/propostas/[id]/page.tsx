@@ -34,7 +34,9 @@ import { formatarDataHora } from "../../lib/date";
 import { formatarMoeda } from "../../lib/validacao";
 import {
   PapelNegociacao,
+  contratoDaProposta,
   contrapropostasDa,
+  propostaAcordada,
   situacaoNegociacao,
   statusContra,
   temContraPendente,
@@ -43,6 +45,8 @@ import {
 import { Proposta } from "../../types/Proposta";
 import { ContraProposta } from "../../types/ContraProposta";
 import { Projeto } from "../../types/Projeto";
+import { Contrato } from "../../types/Contrato";
+import { aceitarContrato, listarContratos } from "../../services/contrato.service";
 import {
   aceitarProposta,
   atualizarProposta,
@@ -85,6 +89,8 @@ export default function PropostaDetalhePage() {
   const [proposta, setProposta] = useState<Proposta | null>(null);
   const [projeto, setProjeto] = useState<Projeto | null>(null);
   const [contras, setContras] = useState<ContraProposta[]>([]);
+  // Contrato que formaliza a proposta: null = ainda não existe; undefined = não foi possível carregar.
+  const [contrato, setContrato] = useState<Contrato | null | undefined>(undefined);
   const [idsRecebidas, setIdsRecebidas] = useState<Set<number>>(new Set());
   const [souDono, setSouDono] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -98,14 +104,15 @@ export default function PropostaDetalhePage() {
   const [justificativa, setJustificativa] = useState("");
   const [erroRejeicao, setErroRejeicao] = useState("");
 
-  const carregar = useCallback(async () => {
+  // `silencioso`: recarga depois de uma ação (aceitar, confirmar...) sem trocar a tela pelo esqueleto.
+  const carregar = useCallback(async ({ silencioso = false }: { silencioso?: boolean } = {}) => {
     if (!idUsuario) return;
     if (!Number.isInteger(id) || id <= 0) {
       setNaoEncontrada(true);
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silencioso) setLoading(true);
     setErro("");
     setErroContras("");
     setNaoEncontrada(false);
@@ -113,7 +120,7 @@ export default function PropostaDetalhePage() {
       const dados = await buscarProposta(id);
       setProposta(dados);
       const projetoId = dados.projetoId ?? null;
-      const [rProjeto, meus, rContras, recebidas] = await Promise.all([
+      const [rProjeto, meus, rContras, recebidas, contratos] = await Promise.all([
         projetoId ? buscarProjeto(projetoId).catch(() => null) : Promise.resolve(null),
         listarIdsProjetosCriados(idUsuario).catch(() => new Set<number>()),
         (projetoId ? listarContraPropostasDoProjeto(projetoId) : listarContraPropostas()).then(
@@ -121,7 +128,10 @@ export default function PropostaDetalhePage() {
           (e) => ({ ok: false as const, e })
         ),
         listarContraPropostasRecebidas().catch(() => [] as ContraProposta[]),
+        // GET /contrato devolve só os contratos que esta conta pode ver (criador e autor veem o da proposta).
+        listarContratos().catch(() => undefined),
       ]);
+      setContrato(contratos === undefined ? undefined : contratoDaProposta(id, contratos ?? []));
       setProjeto(rProjeto);
       setSouDono(projetoId != null && meus.has(projetoId));
       setIdsRecebidas(new Set((recebidas ?? []).map((c) => c.idContraProposta)));
@@ -144,8 +154,13 @@ export default function PropostaDetalhePage() {
     !souDono &&
     (proposta?.autor?.id === idUsuario || idsPropostasEnviadas(idUsuario).has(id) || contras.some((c) => idsRecebidas.has(c.idContraProposta)));
   const papel: PapelNegociacao = souDono ? "dono" : souAutor ? "autor" : "outro";
-  const situacao = useMemo(() => (proposta ? situacaoNegociacao(proposta, contras, papel) : null), [proposta, contras, papel]);
+  const situacao = useMemo(
+    () => (proposta ? situacaoNegociacao(proposta, contras, papel, contrato) : null),
+    [proposta, contras, papel, contrato]
+  );
   const pendente = (proposta?.statusProposta ?? "PENDENTE") === "PENDENTE";
+  const acordada = propostaAcordada(proposta);
+  const concluida = proposta?.statusProposta === "ACEITA";
   const contraEmAberto = temContraPendente(contras);
   const acordado = proposta ? valorAcordado(proposta, contras) : null;
   const autorTexto = proposta?.autor ? proposta.autor.nome : souAutor ? "Você" : null;
@@ -162,7 +177,7 @@ export default function PropostaDetalhePage() {
       notificar("Contraproposta enviada. O autor da proposta foi notificado.", "sucesso");
     }
     setFormContra(null);
-    await carregar();
+    await carregar({ silencioso: true });
   }
 
   async function excluirContra(cp: ContraProposta) {
@@ -187,7 +202,7 @@ export default function PropostaDetalhePage() {
     }
     const ok = await confirmar(
       aceitar
-        ? `Aceitar a proposta de ${formatarMoeda(proposta.valorProposta)}? O autor passa a ser sócio do projeto e esse valor é somado ao arrecadado.`
+        ? `Aceitar os termos da proposta (${formatarMoeda(proposta.valorProposta)})? A negociação fica acordada e você segue para formalizar e confirmar o contrato. O autor passa a ser sócio e o valor entra no arrecadado quando o contrato for confirmado.`
         : "Recusar esta proposta? A negociação será encerrada.",
       { titulo: aceitar ? "Aceitar proposta" : "Recusar proposta", confirmarLabel: aceitar ? "Aceitar" : "Recusar", perigo: !aceitar }
     );
@@ -196,9 +211,30 @@ export default function PropostaDetalhePage() {
     try {
       const r = aceitar ? await aceitarProposta(proposta.idProposta) : await recusarProposta(proposta.idProposta);
       setProposta({ ...proposta, ...r });
-      notificar(aceitar ? "Proposta aceita. O autor agora é sócio do projeto." : "Proposta recusada.", "sucesso");
+      notificar(aceitar ? "Termos acordados. Agora formalize o contrato." : "Proposta recusada.", "sucesso");
+      await carregar({ silencioso: true });
     } catch (error) {
       notificar(mensagemErro(error, "Não foi possível registrar a decisão."));
+    } finally {
+      setProcessando(null);
+    }
+  }
+
+  async function confirmarContrato() {
+    if (!contrato) return;
+    const ok = await confirmar(
+      `Confirmar o contrato "${contrato.tituloContrato}" (${formatarMoeda(contrato.valorContrato ?? proposta?.valorProposta ?? null)})? A negociação é concluída: o autor passa a ser sócio do projeto e o valor acordado é somado ao arrecadado.`,
+      { titulo: "Confirmar contrato", confirmarLabel: "Confirmar contrato" }
+    );
+    if (!ok) return;
+    setProcessando("contrato");
+    try {
+      await aceitarContrato(contrato.idContrato);
+      await carregar({ silencioso: true });
+      notificar("Contrato confirmado. Negociação concluída.", "sucesso");
+    } catch (error) {
+      notificar(mensagemErro(error, "Não foi possível confirmar o contrato."));
+      await carregar({ silencioso: true });
     } finally {
       setProcessando(null);
     }
@@ -208,7 +244,7 @@ export default function PropostaDetalhePage() {
   async function aceitarContra(cp: ContraProposta) {
     if (!proposta) return;
     const ok = await confirmar(
-      `Aceitar a contraproposta de ${formatarMoeda(cp.valorContraProposta)}? O valor da sua proposta passa a ser esse, e o criador do projeto faz o aceite final.`,
+      `Aceitar a contraproposta de ${formatarMoeda(cp.valorContraProposta)}? Os termos ficam acordados com esse valor e o criador do projeto formaliza e confirma o contrato.`,
       { titulo: "Aceitar contraproposta", confirmarLabel: "Aceitar" }
     );
     if (!ok) return;
@@ -216,14 +252,10 @@ export default function PropostaDetalhePage() {
     try {
       const r = await aceitarContraProposta(cp.idContraProposta);
       setContras((l) => l.map((c) => (c.idContraProposta === cp.idContraProposta ? { ...c, ...r } : c)));
-      // Ao aceitar, o backend passa a proposta para o valor acordado (é ele que entra no
-      // arrecadado no aceite final). Relemos a proposta para mostrar o valor atualizado.
-      try {
-        setProposta(await buscarProposta(proposta.idProposta));
-      } catch {
-        if (cp.valorContraProposta != null) setProposta({ ...proposta, valorProposta: cp.valorContraProposta });
-      }
-      notificar("Contraproposta aceita. Agora falta o aceite final do criador do projeto.", "sucesso");
+      // O backend passa a proposta para ACORDADA com o valor da contraproposta: relê tudo para a
+      // tela mostrar o status e o valor sincronizados.
+      await carregar({ silencioso: true });
+      notificar("Contraproposta aceita. Os termos estão acordados; o criador do projeto vai formalizar o contrato.", "sucesso");
     } catch (error) {
       notificar(mensagemErro(error, "Não foi possível aceitar a contraproposta."));
     } finally {
@@ -380,14 +412,6 @@ export default function PropostaDetalhePage() {
                     <button type="button" onClick={() => decidirProposta(false)} disabled={processando !== null} className={`${cls.btnPerigo} !text-[13px]`}>
                       <X size={15} aria-hidden="true" /> Recusar
                     </button>
-                    {proposta.projetoId != null && (
-                      <Link
-                        href={`/contratos?projetoId=${proposta.projetoId}&propostaId=${proposta.idProposta}`}
-                        className={`${cls.btnContorno} !text-[13px]`}
-                      >
-                        <FileSignature size={15} aria-hidden="true" /> Formalizar contrato
-                      </Link>
-                    )}
                   </>
                 )}
                 {papel === "autor" && (
@@ -418,6 +442,42 @@ export default function PropostaDetalhePage() {
                       ? "Enquanto a contraproposta não for respondida, a proposta não pode ser aceita e o autor não pode alterá-la."
                       : "Enquanto houver contraproposta pendente, a proposta não pode ser editada nem cancelada."}
                   </p>
+                )}
+              </div>
+            )}
+
+            {/* etapa de contrato: termos acordados (formalizar/confirmar) ou negociação concluída */}
+            {(acordada || concluida) && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-ink-100 px-5 py-4 sm:px-7">
+                {acordada && papel === "dono" && contrato === null && proposta.projetoId != null && (
+                  <>
+                    <Link
+                      href={`/contratos?projetoId=${proposta.projetoId}&propostaId=${proposta.idProposta}`}
+                      className={`${cls.btnPrimario} !text-[13px]`}
+                    >
+                      <FileSignature size={15} aria-hidden="true" /> Formalizar contrato
+                    </Link>
+                    <button type="button" onClick={() => decidirProposta(false)} disabled={processando !== null} className={`${cls.btnPerigo} !text-[13px]`}>
+                      <X size={15} aria-hidden="true" /> Recusar
+                    </button>
+                  </>
+                )}
+                {acordada && papel === "dono" && contrato?.statusContrato === "PENDENTE" && (
+                  <button type="button" onClick={confirmarContrato} disabled={processando !== null} className={`${cls.btnPrimario} !text-[13px]`}>
+                    {processando === "contrato" ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+                    Confirmar contrato
+                  </button>
+                )}
+                {contrato && (
+                  <Link href={`/contratos/${contrato.idContrato}`} className={`${cls.btnContorno} !text-[13px]`}>
+                    <FileSignature size={15} aria-hidden="true" /> Ver contrato
+                  </Link>
+                )}
+                {contrato === undefined && (
+                  <p className="basis-full text-[12.5px] text-ink-500">Não foi possível verificar o contrato desta proposta. Recarregue a página.</p>
+                )}
+                {acordada && papel !== "dono" && contrato === null && (
+                  <p className="basis-full text-[12.5px] text-ink-500">O contrato aparecerá aqui assim que o criador do projeto formalizá-lo.</p>
                 )}
               </div>
             )}
@@ -534,16 +594,43 @@ export default function PropostaDetalhePage() {
                   </EventoHistorico>
                 );
               })}
-              {!pendente && (
+              {(acordada || concluida) && (
                 <EventoHistorico
-                  icone={proposta.statusProposta === "ACEITA" ? CircleCheck : CircleX}
-                  cor={proposta.statusProposta === "ACEITA" ? "bg-emerald-600 text-white" : "bg-red-500 text-white"}
-                  titulo={proposta.statusProposta === "ACEITA" ? "Proposta aceita pelo criador do projeto" : "Proposta recusada pelo criador do projeto"}
+                  icone={CircleCheck}
+                  cor="bg-emerald-600 text-white"
+                  titulo="Termos acordados"
+                  valor={proposta.valorProposta}
+                  texto="Proposta e valor fechados entre as partes. O criador do projeto formaliza e confirma o contrato."
+                />
+              )}
+              {contrato && (
+                <EventoHistorico
+                  icone={FileSignature}
+                  cor={contrato.statusContrato === "ACEITE" ? "bg-emerald-600 text-white" : "bg-amber-400 text-white"}
+                  titulo={`Contrato formalizado: ${contrato.tituloContrato}`}
+                  status={contrato.statusContrato ?? undefined}
+                  valor={contrato.valorContrato ?? proposta.valorProposta}
                   texto={
-                    proposta.statusProposta === "ACEITA"
-                      ? "O autor foi vinculado como sócio e o valor foi somado ao arrecadado do projeto."
-                      : "A negociação foi encerrada."
+                    contrato.statusContrato === "ACEITE"
+                      ? "Contrato confirmado pelo criador do projeto. O autor foi vinculado como sócio e o valor acordado foi somado ao arrecadado."
+                      : "Aguardando a confirmação do criador do projeto."
                   }
+                />
+              )}
+              {concluida && !contrato && contrato !== undefined && (
+                <EventoHistorico
+                  icone={CircleCheck}
+                  cor="bg-emerald-600 text-white"
+                  titulo="Negociação concluída"
+                  texto="O autor foi vinculado como sócio e o valor foi somado ao arrecadado do projeto."
+                />
+              )}
+              {proposta.statusProposta === "RECUSADA" && (
+                <EventoHistorico
+                  icone={CircleX}
+                  cor="bg-red-500 text-white"
+                  titulo="Proposta recusada pelo criador do projeto"
+                  texto="A negociação foi encerrada."
                 />
               )}
               {pendente && contras.length === 0 && (

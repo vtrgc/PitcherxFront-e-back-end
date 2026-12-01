@@ -14,6 +14,7 @@ import { useFeedback } from "../../components/ui/FeedbackProvider";
 import { useAuth } from "../../context/AuthContext";
 import { ApiError, mensagemErro } from "../../lib/api";
 import { formatarDataHora } from "../../lib/date";
+import { formatarMoeda } from "../../lib/validacao";
 import { Contrato, ContratoRequest } from "../../types/Contrato";
 import { Projeto } from "../../types/Projeto";
 import { Termo } from "../../types/Termo";
@@ -65,7 +66,10 @@ export default function ContratoDetalhePage() {
       const dados = await buscarContrato(id);
       if (!isAdmin) {
         const meusVinculos = (await listarPorUsuario(usuario.idUsuario)) ?? [];
-        setEhDono(meusVinculos.some((v) => v.projetoId === dados.projetoId && v.tipoVinculoId === TIPO_VINCULO_ID.CRIADOR));
+        setEhDono(
+          (dados.criadorProjetoId != null && dados.criadorProjetoId === usuario.idUsuario) ||
+            meusVinculos.some((v) => v.projetoId === dados.projetoId && v.tipoVinculoId === TIPO_VINCULO_ID.CRIADOR)
+        );
       }
       setContrato(dados);
       const [rProjeto, rTermos, rPropostas] = await Promise.allSettled([
@@ -94,25 +98,28 @@ export default function ContratoDetalhePage() {
   }, [isAuthenticated, carregar]);
 
   const podeGerenciar = isAdmin || ehDono;
-  // PUT /contrato/{id}/aceitar: só o autor da proposta formalizada (ou o admin).
+  // PUT /contrato/{id}/aceitar: o CRIADOR do projeto (ou o admin) confirma o contrato principal.
+  // O autor da proposta acompanha o status (não há ação para ele nesta etapa).
   const propostaDoContrato = propostas.find((p) => p.idProposta === contrato?.propostaId);
-  const souAutorDaProposta = !!usuario && (propostaDoContrato?.usuarioId ?? propostaDoContrato?.autor?.id) === usuario.idUsuario;
-  const podeAceitar = contrato?.statusContrato === "PENDENTE" && (isAdmin || souAutorDaProposta);
+  const autorId = contrato?.autorPropostaId ?? propostaDoContrato?.usuarioId ?? propostaDoContrato?.autor?.id ?? null;
+  const souAutorDaProposta = !!usuario && autorId === usuario.idUsuario;
+  const podeAceitar = contrato?.statusContrato === "PENDENTE" && podeGerenciar;
+  const podeExcluir = podeGerenciar && (isAdmin || contrato?.statusContrato !== "ACEITE");
 
   async function aceitar() {
     if (!contrato) return;
-    const ok = await confirmar("Aceitar este contrato? O valor da proposta vinculada será somado ao arrecadado do projeto.", {
-      titulo: "Aceitar contrato",
-      confirmarLabel: "Aceitar",
-    });
+    const ok = await confirmar(
+      `Confirmar este contrato (${formatarMoeda(contrato.valorContrato ?? null)})? A negociação é concluída: o autor da proposta passa a ser sócio e o valor acordado é somado ao arrecadado do projeto.`,
+      { titulo: "Confirmar contrato", confirmarLabel: "Confirmar contrato" }
+    );
     if (!ok) return;
     setAceitando(true);
     try {
       const atualizado = await aceitarContrato(contrato.idContrato);
       setContrato({ ...contrato, ...atualizado });
-      notificar("Contrato aceito.", "sucesso");
+      notificar("Contrato confirmado. Negociação concluída.", "sucesso");
     } catch (error) {
-      notificar(mensagemErro(error, "Não foi possível aceitar o contrato."));
+      notificar(mensagemErro(error, "Não foi possível confirmar o contrato."));
     } finally {
       setAceitando(false);
     }
@@ -196,7 +203,7 @@ export default function ContratoDetalhePage() {
                   {podeAceitar && (
                     <button type="button" onClick={aceitar} disabled={aceitando} className={`${cls.btnPrimario} !text-[13px]`}>
                       {aceitando ? <Loader2 size={14} className="animate-spin" /> : <Check size={14} aria-hidden="true" />}
-                      Aceitar contrato
+                      Confirmar contrato
                     </button>
                   )}
                 </div>
@@ -208,10 +215,12 @@ export default function ContratoDetalhePage() {
                     <Pencil size={14} aria-hidden="true" /> Editar
                   </button>
                   )}
+                  {podeExcluir && (
                   <button type="button" onClick={excluir} disabled={excluindo} className={`${cls.btnPerigo} !text-[13px]`}>
                     {excluindo ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} aria-hidden="true" />}
                     Excluir
                   </button>
+                  )}
                 </div>
               )}
             </div>
@@ -232,7 +241,34 @@ export default function ContratoDetalhePage() {
                 </h1>
                 <p className={`${cls.texto} mt-3 whitespace-pre-line break-words`}>{contrato.descricaoContrato}</p>
 
+                <p className="mt-4 rounded-xl bg-ink-50 px-4 py-3 text-[13.5px] text-ink-700">
+                  {contrato.statusContrato === "ACEITE"
+                    ? "Contrato confirmado pelo criador do projeto. A negociação foi concluída: o autor da proposta é sócio do projeto e o valor acordado foi somado ao arrecadado."
+                    : podeAceitar
+                    ? "Revise o contrato e confirme-o para concluir a negociação."
+                    : souAutorDaProposta
+                    ? "O criador do projeto formalizou este contrato da sua proposta. Ele está aguardando a confirmação do criador."
+                    : "Aguardando a confirmação do criador do projeto."}
+                </p>
+
                 <dl className="mt-6 grid gap-4 sm:grid-cols-2">
+                  <div className="rounded-xl border border-ink-100 px-4 py-3">
+                    <dt className="text-xs font-semibold text-ink-500">Valor acordado</dt>
+                    <dd className="mt-0.5 font-semibold text-ink-900">{formatarMoeda(contrato.valorContrato ?? null)}</dd>
+                  </div>
+                  <div className="rounded-xl border border-ink-100 px-4 py-3">
+                    <dt className="text-xs font-semibold text-ink-500">Proposta formalizada</dt>
+                    <dd className="mt-0.5 font-semibold text-ink-900">
+                      {contrato.propostaId != null ? (
+                        <Link href={`/propostas/${contrato.propostaId}`} className="text-brand-700 hover:underline">
+                          #{contrato.propostaId}
+                          {contrato.autorPropostaNome ? ` · ${souAutorDaProposta ? "você" : contrato.autorPropostaNome}` : ""}
+                        </Link>
+                      ) : (
+                        "—"
+                      )}
+                    </dd>
+                  </div>
                   <div className="rounded-xl border border-ink-100 px-4 py-3">
                     <dt className="text-xs font-semibold text-ink-500">Início</dt>
                     <dd className="mt-0.5 font-semibold text-ink-900">{formatarDataHora(contrato.dataInicioContrato)}</dd>

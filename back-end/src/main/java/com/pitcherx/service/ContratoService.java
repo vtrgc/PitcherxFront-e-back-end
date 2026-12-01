@@ -22,6 +22,8 @@ import org.springframework.security.access.AccessDeniedException;
 import com.pitcherx.exceptions.BusinessException;
 import com.pitcherx.repository.ProjetoUsuarioRepository;
 import com.pitcherx.security.Permissoes;
+import com.pitcherx.repository.ContraPropostaRepository;
+import com.pitcherx.model.ContraProposta;
 
 @Service
 public class ContratoService {
@@ -44,6 +46,15 @@ public class ContratoService {
 
     @Autowired
     private ProjetoUsuarioRepository projetoUsuarioRepository;
+
+    @Autowired
+    private ContraPropostaRepository contraPropostaRepository;
+
+    @Autowired
+    private PropostaService propostaService;
+
+    @Autowired
+    private NotificadorNegociacao notificador;
 
     private boolean ehCriador(Projeto projeto, Long idUsuario) {
         if (projeto.getUsuarioCriador() != null) return idUsuario.equals(projeto.getUsuarioCriador().getIdUsuario());
@@ -86,15 +97,28 @@ public class ContratoService {
         return contratoMapper.toDTO(contrato);
     }
 
-    /** A proposta precisa existir, ser do mesmo projeto e não estar recusada. */
-    private Proposta propostaValida(Long propostaId, Projeto projeto) {
-        Proposta proposta = propostaRepository.findById(propostaId)
+    /**
+     * Proposta que o contrato formaliza: precisa ser do mesmo projeto e estar com os termos
+     * acordados (ACORDADA), sem contraproposta aguardando resposta.
+     */
+    private Proposta propostaParaFormalizar(Long propostaId, Projeto projeto) {
+        Proposta proposta = propostaRepository.findByIdParaAtualizar(propostaId)
                 .orElseThrow(() -> new EntityNotFoundException("Sem proposta com o ID informado!"));
         if (proposta.getProjeto() == null || !proposta.getProjeto().getIdProjeto().equals(projeto.getIdProjeto())) {
             throw new BusinessException("A proposta informada não pertence a este projeto.", "PROPOSTA_DE_OUTRO_PROJETO");
         }
-        if ("RECUSADA".equals(proposta.getStatusProposta())) {
+        String status = proposta.getStatusProposta();
+        if (Proposta.RECUSADA.equals(status)) {
             throw new BusinessException("Não é possível formalizar uma proposta recusada.", "PROPOSTA_RECUSADA");
+        }
+        if (Proposta.ACEITA.equals(status)) {
+            throw new BusinessException("Esta negociação já foi concluída.", "PROPOSTA_JA_CONCLUIDA");
+        }
+        if (!Proposta.ACORDADA.equals(status)) {
+            throw new BusinessException("A proposta ainda está em negociação: aceite a proposta ou aguarde o aceite da contraproposta antes de formalizar o contrato.", "PROPOSTA_NAO_ACORDADA");
+        }
+        if (contraPropostaRepository.existsByProposta_IdPropostaAndStatus(propostaId, ContraProposta.StatusContraProposta.PENDENTE)) {
+            throw new BusinessException("Há uma contraproposta aguardando resposta para esta proposta.", "CONTRAPROPOSTA_PENDENTE");
         }
         return proposta;
     }
@@ -105,24 +129,36 @@ public class ContratoService {
         }
     }
 
+    /**
+     * Formalização pelo criador do projeto (ou admin): um único contrato por proposta, só para
+     * proposta ACORDADA. O valor do contrato é o acordado na negociação (copiado da proposta, que
+     * já recebeu o valor da contraproposta aceita) e não vem do cliente.
+     */
     @Transactional
     public ContratoResponseDTO criarContrato(ContratoRequestDTO contratoRequestDTO) {
         Projeto projeto = projetoRepository.findById(contratoRequestDTO.projetoId())
                 .orElseThrow(() -> new EntityNotFoundException("Sem projeto com o ID informado!"));
-        exigirCriadorOuAdmin(projeto, "Apenas o criador do projeto pode criar contratos.");
+        exigirCriadorOuAdmin(projeto, "Apenas o criador do projeto pode formalizar contratos.");
         validarDatas(contratoRequestDTO);
-        Proposta proposta = propostaValida(contratoRequestDTO.propostaId(), projeto);
-        if (contratoRepository.findByPropostaIdAndStatusContrato(proposta.getIdProposta(), "PENDENTE") != null) {
-            throw new BusinessException("Já existe um contrato aguardando aceite para esta proposta.", "CONTRATO_PENDENTE_DUPLICADO");
+        Proposta proposta = propostaParaFormalizar(contratoRequestDTO.propostaId(), projeto);
+        if (contratoRepository.existsByPropostaId(proposta.getIdProposta())) {
+            throw new BusinessException("Esta proposta já tem um contrato formalizado.", "CONTRATO_DUPLICADO");
         }
 
         Contrato contrato = contratoMapper.toEntity(contratoRequestDTO);
         contrato.setProjeto(projeto);
         contrato.setProposta(proposta);
-        contrato.setStatusContrato("PENDENTE");
+        contrato.setValorContrato(proposta.getValorProposta());
+        contrato.setStatusContrato(Contrato.PENDENTE);
         contrato.setActive(true);
 
         Contrato salvo = contratoRepository.save(contrato);
+
+        notificador.notificar(proposta.getUsuario(), "Contrato em formalização",
+                "O criador do projeto \"" + projeto.getNomeProjeto() + "\" formalizou o contrato \""
+                        + salvo.getTituloContrato() + "\" da sua proposta #" + proposta.getIdProposta() + ".",
+                "CONTRATO_PENDENTE", salvo.getIdContrato());
+
         return contratoMapper.toDTO(salvo);
     }
 
@@ -134,14 +170,26 @@ public class ContratoService {
         if (!contrato.getProjeto().getIdProjeto().equals(contratoRequestDTO.projetoId())) {
             throw new BusinessException("O contrato não pode ser movido para outro projeto.", "CONTRATO_PROJETO_IMUTAVEL");
         }
-        if ("ACEITE".equals(contrato.getStatusContrato())) {
+        if (Contrato.ACEITE.equals(contrato.getStatusContrato())) {
             throw new BusinessException("Um contrato já aceito não pode ser alterado.", "CONTRATO_ACEITO");
         }
+        // O contrato formaliza uma proposta específica; trocá-la abriria espaço para contratos
+        // duplicados ou para formalizar uma negociação não acordada.
+        Long propostaAtual = contrato.getProposta() != null ? contrato.getProposta().getIdProposta() : null;
+        if (propostaAtual != null && !propostaAtual.equals(contratoRequestDTO.propostaId())) {
+            throw new BusinessException("A proposta formalizada pelo contrato não pode ser trocada.", "CONTRATO_PROPOSTA_IMUTAVEL");
+        }
         validarDatas(contratoRequestDTO);
-        Proposta proposta = propostaValida(contratoRequestDTO.propostaId(), contrato.getProjeto());
+        if (propostaAtual == null) {
+            Proposta proposta = propostaParaFormalizar(contratoRequestDTO.propostaId(), contrato.getProjeto());
+            if (contratoRepository.existsByPropostaId(proposta.getIdProposta())) {
+                throw new BusinessException("Esta proposta já tem um contrato formalizado.", "CONTRATO_DUPLICADO");
+            }
+            contrato.setProposta(proposta);
+            contrato.setValorContrato(proposta.getValorProposta());
+        }
 
         contratoMapper.toUpdate(contratoRequestDTO, contrato);
-        contrato.setProposta(proposta);
 
         Contrato salvo = contratoRepository.save(contrato);
         return contratoMapper.toDTO(salvo);
@@ -152,6 +200,11 @@ public class ContratoService {
         Contrato contrato = contratoRepository.findById(idContrato)
                 .orElseThrow(() -> new EntityNotFoundException("Sem contrato com o ID informado!"));
         exigirCriadorOuAdmin(contrato.getProjeto(), "Apenas o criador do projeto ou um administrador pode excluir este contrato.");
+        // Contrato confirmado é o registro final da negociação (sócio vinculado e valor somado):
+        // só a administração pode removê-lo.
+        if (Contrato.ACEITE.equals(contrato.getStatusContrato()) && !permissoes.isAdmin()) {
+            throw new BusinessException("Um contrato confirmado não pode ser excluído. Fale com a administração.", "CONTRATO_ACEITO");
+        }
         try {
             contratoRepository.delete(contrato);
             contratoRepository.flush();
@@ -161,29 +214,42 @@ public class ContratoService {
     }
 
     /**
-     * Aceite do contrato pela outra parte (o autor da proposta) ou pelo administrador.
-     * O valor NÃO é somado aqui: ele entra no arrecadado quando o criador aceita a proposta
-     * (PropostaService.aceitarProposta). Antes era somado nos dois momentos (contagem em dobro).
+     * Confirmação do contrato principal pelo criador do projeto (ou admin). É o passo que conclui a
+     * negociação: contrato PENDENTE -> ACEITE e proposta ACORDADA -> ACEITA, com o autor vinculado
+     * como sócio e o valor do contrato (o acordado) somado ao arrecadado — uma única vez.
      */
     @Transactional
     public ContratoResponseDTO aceitarContrato(Long idContrato) {
-        Contrato contrato = contratoRepository.findById(idContrato)
+        Contrato contrato = contratoRepository.findByIdParaAtualizar(idContrato)
                 .orElseThrow(() -> new EntityNotFoundException("Sem contrato com o ID informado!"));
 
-        if (!"PENDENTE".equals(contrato.getStatusContrato())) {
+        exigirCriadorOuAdmin(contrato.getProjeto(), "Apenas o criador do projeto pode confirmar este contrato.");
+        if (!Contrato.PENDENTE.equals(contrato.getStatusContrato())) {
             throw new BusinessException("Este contrato já foi processado!", "CONTRATO_JA_PROCESSADO");
         }
-        if (!permissoes.isAdmin()) {
-            Long eu = permissoes.idUsuarioAtual();
-            boolean autorDaProposta = contrato.getProposta() != null && contrato.getProposta().getUsuario() != null
-                    && eu.equals(contrato.getProposta().getUsuario().getIdUsuario());
-            if (!autorDaProposta) {
-                throw new AccessDeniedException("Apenas o autor da proposta pode aceitar este contrato.");
-            }
+        Proposta proposta = contrato.getProposta();
+        if (proposta == null) {
+            throw new BusinessException("Este contrato não está vinculado a uma proposta.", "CONTRATO_SEM_PROPOSTA");
+        }
+        proposta = propostaRepository.findByIdParaAtualizar(proposta.getIdProposta())
+                .orElseThrow(() -> new EntityNotFoundException("Sem proposta com o ID informado!"));
+        if (contraPropostaRepository.existsByProposta_IdPropostaAndStatus(proposta.getIdProposta(), ContraProposta.StatusContraProposta.PENDENTE)) {
+            throw new BusinessException("Há uma contraproposta aguardando resposta para esta proposta.", "CONTRAPROPOSTA_PENDENTE");
+        }
+        if (contrato.getValorContrato() == null) {
+            contrato.setValorContrato(proposta.getValorProposta());
         }
 
-        contrato.setStatusContrato("ACEITE");
+        propostaService.concluirNegociacao(proposta, contrato.getValorContrato());
+
+        contrato.setStatusContrato(Contrato.ACEITE);
         Contrato salvo = contratoRepository.save(contrato);
+
+        notificador.notificar(proposta.getUsuario(), "Contrato confirmado",
+                "O contrato \"" + salvo.getTituloContrato() + "\" foi confirmado. Você agora é sócio do projeto \""
+                        + contrato.getProjeto().getNomeProjeto() + "\".",
+                "CONTRATO_CONFIRMADO", salvo.getIdContrato());
+
         return contratoMapper.toDTO(salvo);
     }
 

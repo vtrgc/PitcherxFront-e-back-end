@@ -12,11 +12,18 @@ public interface ContratoMapper {
 
     @Mapping(source = "projeto.idProjeto", target = "projetoId")
     @Mapping(source = "proposta.idProposta", target = "propostaId")
+    @Mapping(source = "proposta.statusProposta", target = "statusProposta")
+    @Mapping(source = "proposta.usuario.idUsuario", target = "autorPropostaId")
+    @Mapping(source = "proposta.usuario.nomeUsuario", target = "autorPropostaNome")
+    @Mapping(source = "projeto.usuarioCriador.idUsuario", target = "criadorProjetoId")
     ContratoResponseDTO toDTO(Contrato contrato);
 
     @Mapping(target = "idContrato", ignore = true)
     @Mapping(target = "projeto", ignore = true)
     @Mapping(target = "proposta", ignore = true)
+    @Mapping(target = "valorContrato", ignore = true)
+    @Mapping(target = "statusContrato", ignore = true)
+    @Mapping(target = "active", ignore = true)
     Contrato toEntity(ContratoRequestDTO contratoRequestDTO);
 
     @Mapping(target = "idContrato", ignore = true)
@@ -24,6 +31,7 @@ public interface ContratoMapper {
     @Mapping(target = "proposta", ignore = true)
     @Mapping(target = "statusContrato", ignore = true)
     @Mapping(target = "active", ignore = true)
+    @Mapping(target = "valorContrato", ignore = true)
     void toUpdate(ContratoRequestDTO contratoRequestDTO, @MappingTarget Contrato contrato);
 
 }

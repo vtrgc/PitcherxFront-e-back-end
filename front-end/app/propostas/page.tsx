@@ -38,6 +38,9 @@ import {
 } from "../services/proposta.service";
 import { listarContraPropostas, listarContraPropostasCriadas, listarContraPropostasRecebidas } from "../services/contraProposta.service";
 import { listarProjetos } from "../services/projeto.service";
+import { listarContratos } from "../services/contrato.service";
+import { Contrato } from "../types/Contrato";
+import { contratoDaProposta } from "../lib/negociacao";
 import { listarIdsProjetosCriados } from "../services/projetoUsuario.service";
 
 type Aba = "recebidas" | "enviadas" | "contras-recebidas" | "contras-enviadas" | "todas";
@@ -78,6 +81,8 @@ function PropostasConteudo() {
   const [meusProjetos, setMeusProjetos] = useState<Set<number>>(new Set());
   const [contrasRecebidas, setContrasRecebidas] = useState<ContraProposta[]>([]);
   const [contrasEnviadas, setContrasEnviadas] = useState<ContraProposta[]>([]);
+  // Contratos visíveis para esta conta (define a etapa de formalização/confirmação na lista).
+  const [contratos, setContratos] = useState<Contrato[] | undefined>(undefined);
   // Todas as contrapropostas (GET /contra-proposta): situação de cada negociação na lista.
   const [todasContras, setTodasContras] = useState<ContraProposta[]>([]);
   const [enviadasLocais, setEnviadasLocais] = useState<Set<number>>(new Set());
@@ -98,14 +103,16 @@ function PropostasConteudo() {
     setLoading(true);
     setErroCarregamento("");
     try {
-      const [lista, listaProjetos, meus, cRecebidas, cEnviadas, cTodas] = await Promise.all([
+      const [lista, listaProjetos, meus, cRecebidas, cEnviadas, cTodas, listaContratos] = await Promise.all([
         listarPropostas({ forcar: true }),
         listarProjetos().catch(() => [] as Projeto[]),
         listarIdsProjetosCriados(idUsuario).catch(() => new Set<number>()),
         listarContraPropostasRecebidas().catch(() => [] as ContraProposta[]),
         listarContraPropostasCriadas().catch(() => [] as ContraProposta[]),
         listarContraPropostas().catch(() => [] as ContraProposta[]),
+        listarContratos().catch(() => undefined),
       ]);
+      setContratos(listaContratos ?? undefined);
       setTodasContras(cTodas ?? []);
       setPropostas([...(lista ?? [])].sort((a, b) => b.idProposta - a.idProposta));
       setProjetos(listaProjetos ?? []);
@@ -232,7 +239,7 @@ function PropostasConteudo() {
   async function decidir(p: Proposta, aceitar: boolean) {
     const ok = await confirmar(
       aceitar
-        ? `Aceitar a proposta #${p.idProposta} (${formatarMoeda(p.valorProposta)})? O autor passa a ser sócio do projeto e o valor é somado ao arrecadado.`
+        ? `Aceitar os termos da proposta #${p.idProposta} (${formatarMoeda(p.valorProposta)})? A negociação fica acordada e você segue para formalizar e confirmar o contrato; o autor vira sócio quando o contrato for confirmado.`
         : `Recusar a proposta #${p.idProposta}?`,
       { titulo: aceitar ? "Aceitar proposta" : "Recusar proposta", confirmarLabel: aceitar ? "Aceitar" : "Recusar", perigo: !aceitar }
     );
@@ -241,7 +248,7 @@ function PropostasConteudo() {
     try {
       const atualizada = aceitar ? await aceitarProposta(p.idProposta) : await recusarProposta(p.idProposta);
       setPropostas((l) => l.map((x) => (x.idProposta === p.idProposta ? { ...x, ...atualizada } : x)));
-      notificar(aceitar ? "Proposta aceita." : "Proposta recusada.", "sucesso");
+      notificar(aceitar ? "Termos acordados. Abra a proposta para formalizar o contrato." : "Proposta recusada.", "sucesso");
     } catch (error) {
       notificar(mensagemErro(error, "Não foi possível registrar a decisão."));
     } finally {
@@ -404,7 +411,12 @@ function PropostasConteudo() {
               const souAutor = !souDonoDoProjeto && minhasEnviadas.has(proposta.idProposta);
               const contrasDaProposta = contrasPorProposta.get(proposta.idProposta) ?? [];
               const contraAberta = temContraPendente(contrasDaProposta);
-              const situacao = situacaoNegociacao(proposta, contrasDaProposta, souDonoDoProjeto ? "dono" : souAutor ? "autor" : "outro");
+              const situacao = situacaoNegociacao(
+                proposta,
+                contrasDaProposta,
+                souDonoDoProjeto ? "dono" : souAutor ? "autor" : "outro",
+                contratos ? contratoDaProposta(proposta.idProposta, contratos) : undefined
+              );
               return (
                 <li key={proposta.idProposta} className={`${cls.linha} flex flex-wrap items-start justify-between gap-3`}>
                   <Link href={`/propostas/${proposta.idProposta}`} className="group min-w-0 flex-[1_1_18rem]">

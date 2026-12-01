@@ -1,7 +1,8 @@
 /**
  * Fluxo completo de negociação pela tela (Playwright): cadastro (válido, inválido, e-mail duplicado),
  * aprovação pelo admin, criar/editar/excluir projeto, acesso sem permissão, proposta, contrapropostas
- * (rejeitar, nova, aceitar), aceite final, recusa e telas no celular.
+ * (rejeitar, nova, aceitar), termos acordados, formalização e confirmação do contrato pelo criador
+ * (o autor acompanha sem botão de confirmar), estado final sincronizado, recusa e telas no celular.
  *   ADMIN_EMAIL=... ADMIN_SENHA=... node e2e/negociacao_navegador.js
  */
 const { chromium, devices } = require('playwright');
@@ -182,6 +183,7 @@ async function api(path, token, method = 'GET', body) {
   await itemP.getByRole('link').first().click();
   await P.waitForURL(/\/propostas\/\d+$/); await P.waitForTimeout(1200);
   const propId = Number(P.url().split('/').pop());
+  ok('"Formalizar contrato" não aparece com a proposta ainda em negociação', (await P.getByRole('link', { name: 'Formalizar contrato' }).count()) === 0);
   await P.getByRole('button', { name: 'Fazer contraproposta' }).click();
   await P.fill('#contra-descricao', 'Aceito com 8% de participação'); await P.fill('#contra-valor', '25000');
   await P.getByRole('button', { name: 'Enviar contraproposta' }).click(); await P.waitForTimeout(2000);
@@ -211,14 +213,45 @@ async function api(path, token, method = 'GET', body) {
   ok('investidor aceita a nova contraproposta', await ve(I.locator('li', { hasText: 'Fechamos em 22 mil' }).getByText('Aceita')));
   ok('valor da proposta atualizado para o acordado', await ve(I.getByRole('heading', { name: /22\.000/ })));
 
+  ok('investidor vê "Termos acordados" e nenhuma ação de contrato para ele', (await ve(I.getByText('Termos acordados'))) && (await I.getByRole('link', { name: 'Formalizar contrato' }).count()) === 0);
+  const tokCriP = (await api('/usuario/login', null, 'POST', { emailUsuario: contas.criador.email, senhaUsuario: SENHA })).body.token;
+  const propBack = (await api(`/proposta/${propId}`, tokCriP)).body;
+  ok('backend: proposta ACORDADA com o valor da contraproposta (antes ficava PENDENTE)', propBack.statusProposta === 'ACORDADA' && propBack.valorProposta === 22000, JSON.stringify(propBack));
+
   await P.reload({ waitUntil: 'networkidle' }); await P.waitForTimeout(1200);
-  ok('criadora vê "Contraproposta aceita" e é a vez dela', await ve(P.getByText('Contraproposta aceita')));
-  await P.getByRole('button', { name: 'Aceitar proposta' }).click(); await confirmar(P, 'Aceitar'); await P.waitForTimeout(2500);
-  ok('proposta aceita: histórico completo (enviada, 2 contrapropostas, aceite)', (await ve(P.getByText('Proposta aceita pelo criador do projeto'))) && (await P.getByText(/Contraproposta de/).count()) === 2);
+  ok('criadora vê "Formalize o contrato" (vez dela) e não há mais aceitar/contrapropor',
+    (await ve(P.getByText('Formalize o contrato'))) && (await P.getByRole('button', { name: 'Aceitar proposta' }).count()) === 0 && (await P.getByRole('button', { name: 'Fazer contraproposta' }).count()) === 0);
+  await P.getByRole('link', { name: 'Formalizar contrato' }).click();
+  await P.waitForURL(/\/contratos\?/); await P.waitForSelector('#contrato-titulo', { timeout: 15000 });
+  const dtl = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T10:00`;
+  await P.fill('#contrato-titulo', 'Contrato de sociedade ' + sufixo);
+  await P.fill('#contrato-descricao', '10% de participação por R$ 22 mil.');
+  await P.fill('#contrato-inicio', dtl(new Date(Date.now() + 86400000))); await P.fill('#contrato-fim', dtl(new Date(Date.now() + 400 * 86400000)));
+  ok('formulário já traz a proposta acordada e o valor acordado', (await P.locator('#contrato-proposta').inputValue()) === String(propId) && (await ve(P.getByText(/Valor acordado: R\$\s?22\.000/))));
+  await P.getByRole('button', { name: 'Formalizar contrato' }).click();
+  ok('contrato formalizado aparece com status pendente e valor acordado', (await ve(P.getByText('Contrato de sociedade ' + sufixo))) && (await ve(P.locator('article', { hasText: 'Contrato de sociedade ' + sufixo }).getByText(/22\.000/))));
+  const contrato = (await api('/contrato', tokCriP)).body.find(c => c.propostaId === propId);
+  ok('backend: um contrato PENDENTE com valor 22 mil', contrato && contrato.statusContrato === 'PENDENTE' && contrato.valorContrato === 22000, JSON.stringify(contrato));
+
+  await I.goto(`${BASE}/contratos/${contrato.idContrato}`, { waitUntil: 'networkidle' }); await I.waitForTimeout(1000);
+  ok('investidor vê o contrato, aguardando o criador, sem botão de confirmar',
+    (await ve(I.getByText('Contrato de sociedade ' + sufixo))) && (await ve(I.getByText(/aguardando a confirmação do criador/i))) && (await I.getByRole('button', { name: 'Confirmar contrato' }).count()) === 0);
+  await I.goto(`${BASE}/propostas/${propId}`, { waitUntil: 'networkidle' }); await I.waitForTimeout(1200);
+  ok('investidor vê "Contrato em formalização" na negociação', await ve(I.getByText('Contrato em formalização')));
+
+  await P.goto(`${BASE}/propostas/${propId}`, { waitUntil: 'networkidle' }); await P.waitForTimeout(1200);
+  ok('criadora vê "Confirme o contrato" e o botão de confirmar', (await ve(P.getByText('Confirme o contrato'))) && (await P.getByRole('link', { name: 'Formalizar contrato' }).count()) === 0);
+  await P.getByRole('button', { name: 'Confirmar contrato' }).click(); await confirmar(P, 'Confirmar contrato'); await P.waitForTimeout(2500);
+  ok('negociação concluída: histórico completo (enviada, 2 contrapropostas, termos, contrato confirmado)',
+    (await ve(P.getByText('Negociação concluída'))) && (await P.getByText(/Contraproposta de/).count()) === 2 && (await ve(P.getByText(/Contrato confirmado pelo criador do projeto/))));
   const vinc = (await api(`/projeto-usuario/projeto/${pid}`, tokCri)).body;
   ok('investidor virou SÓCIO no backend', vinc.some(v => v.usuarioId === contas.investidor.id && v.nomeTipoVinculo === 'SOCIO'));
   const proj = (await api('/projeto', tokCri)).body.find(p => p.idProjeto === pid);
-  ok('valor arrecadado = valor acordado (22 mil)', proj.valorArrecadado === 22000, proj.valorArrecadado);
+  ok('valor arrecadado = valor acordado (22 mil), somado uma vez', proj.valorArrecadado === 22000, proj.valorArrecadado);
+  const final = { p: (await api(`/proposta/${propId}`, tokCriP)).body, c: (await api(`/contrato/${contrato.idContrato}`, tokCriP)).body };
+  ok('backend: proposta ACEITA e contrato ACEITE (sincronizados)', final.p.statusProposta === 'ACEITA' && final.c.statusContrato === 'ACEITE' && final.c.statusProposta === 'ACEITA', JSON.stringify(final));
+  await I.goto(`${BASE}/contratos/${contrato.idContrato}`, { waitUntil: 'networkidle' }); await I.waitForTimeout(800);
+  ok('investidor vê o contrato confirmado', await ve(I.getByText(/Contrato confirmado pelo criador do projeto/)));
 
   // recusar: nova proposta → recusada
   await I.goto(`${BASE}/propostas?projetoId=${pid}`, { waitUntil: 'networkidle' }); await I.waitForSelector('#proposta-descricao');
@@ -229,12 +262,12 @@ async function api(path, token, method = 'GET', body) {
   await P.locator('li', { hasText: textoProp2 }).getByRole('button', { name: 'Recusar' }).click(); await confirmar(P, 'Recusar'); await P.waitForTimeout(2000);
   ok('recusar proposta atualiza o status', await ve(P.locator('li', { hasText: textoProp2 }).getByText('Proposta recusada')));
   await I.goto(BASE + '/propostas?aba=enviadas', { waitUntil: 'networkidle' }); await I.waitForTimeout(1500);
-  ok('investidor vê as duas situações finais', (await I.locator('li', { hasText: textoProp2 }).getByText('Proposta recusada').count()) > 0 && (await I.locator('li', { hasText: textoProp1 }).getByText('Proposta aceita').count()) > 0);
+  ok('investidor vê as duas situações finais', (await I.locator('li', { hasText: textoProp2 }).getByText('Proposta recusada').count()) > 0 && (await I.locator('li', { hasText: textoProp1 }).getByText('Negociação concluída').count()) > 0);
   // inválido: investidor tenta contrapropor (API)
   const tokInv = (await api('/usuario/login', null, 'POST', { emailUsuario: contas.investidor.email, senhaUsuario: SENHA })).body.token;
   ok('backend recusa contraproposta de quem não é dono', (await api('/contra-proposta', tokInv, 'POST', { descricaoContraProposta: 'x', idProposta: propId })).status === 400);
   await I.goto(BASE + '/notificacoes', { waitUntil: 'networkidle' });
-  ok('notificações de contraproposta chegam ao investidor', await I.getByText('Nova contraproposta recebida').count() > 0);
+  ok('notificações de contraproposta e contrato chegam ao investidor', (await I.getByText('Nova contraproposta recebida').count()) > 0 && (await I.getByText('Contrato confirmado').count()) > 0);
 
   // ============================== CELULAR
   const mob = await novaPagina(browser, { ...devices['iPhone 13'] });
@@ -248,7 +281,7 @@ async function api(path, token, method = 'GET', body) {
     await mob.page.goto(BASE + rota, { waitUntil: 'networkidle' }); await mob.page.waitForTimeout(800);
     const larg = await mob.page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     ok(`celular ${rota} sem rolagem horizontal`, larg <= 1, larg);
-    await mob.page.screenshot({ path: `/var/tmp/pxtest/rev${rota.replace(/[/?=]/g, '_')}.png`, fullPage: rota.startsWith('/propostas/') });
+    await mob.page.screenshot({ path: `${process.env.SAIDA_DIR || '/tmp'}/rev${rota.replace(/[/?=]/g, '_')}.png`, fullPage: rota.startsWith('/propostas/') });
   }
   await browser.close();
   console.log('\nErros HTTP/execução no navegador:'); [...new Set(consoleErros)].forEach(e => console.log('  ' + e));

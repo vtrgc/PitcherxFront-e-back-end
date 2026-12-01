@@ -13,7 +13,9 @@ import Alerta from "./ui/Alerta";
 
 /**
  * Formulário de contrato (ContratoRequestDTO: datas LocalDateTime em ISO). A proposta é
- * obrigatória (@NotNull) e precisa ser do projeto escolhido; com ela o contrato nasce PENDENTE.
+ * obrigatória (@NotNull), precisa ser do projeto escolhido e estar com os termos acordados
+ * (ACORDADA) e sem contrato; o contrato nasce PENDENTE com o valor acordado. Na edição a proposta
+ * não muda (o backend recusa a troca).
  */
 export default function FormContrato({
   contrato,
@@ -22,6 +24,7 @@ export default function FormContrato({
   projetoInicial,
   propostas,
   propostaInicial,
+  propostasComContrato,
   onEnviar,
   onCancelar,
 }: {
@@ -32,6 +35,8 @@ export default function FormContrato({
   projetoInicial?: number | "";
   /** Propostas disponíveis (filtradas pelo projeto escolhido). */
   propostas: Proposta[];
+  /** Propostas que já têm contrato (não podem ser formalizadas de novo). */
+  propostasComContrato?: Set<number>;
   propostaInicial?: number | "";
   onEnviar: (dados: ContratoRequest) => Promise<void>;
   onCancelar: () => void;
@@ -42,7 +47,18 @@ export default function FormContrato({
   const [dataFim, setDataFim] = useState(isoParaInputDataHora(contrato?.dataFimContrato));
   const [projetoId, setProjetoId] = useState<number | "">(projetoFixo ?? contrato?.projetoId ?? projetoInicial ?? "");
   const [propostaId, setPropostaId] = useState<number | "">(contrato?.propostaId ?? propostaInicial ?? "");
-  const propostasDoProjeto = propostas.filter((p) => projetoId !== "" && p.projetoId === Number(projetoId) && p.statusProposta !== "RECUSADA");
+  const editandoComProposta = !!contrato?.propostaId;
+  // Novo contrato: só propostas acordadas e ainda sem contrato. Edição: a proposta já vinculada.
+  const propostasDoProjeto = editandoComProposta
+    ? propostas.filter((p) => p.idProposta === contrato?.propostaId)
+    : propostas.filter(
+        (p) =>
+          projetoId !== "" &&
+          p.projetoId === Number(projetoId) &&
+          p.statusProposta === "ACORDADA" &&
+          !propostasComContrato?.has(p.idProposta)
+      );
+  const propostaSelecionada = propostasDoProjeto.find((p) => p.idProposta === propostaId);
   const [erro, setErro] = useState("");
   const [salvando, setSalvando] = useState(false);
 
@@ -65,6 +81,10 @@ export default function FormContrato({
     }
     if (!propostaId) {
       setErro("Selecione a proposta que este contrato formaliza.");
+      return;
+    }
+    if (!editandoComProposta && !propostaSelecionada) {
+      setErro("Só é possível formalizar uma proposta com os termos acordados e que ainda não tenha contrato.");
       return;
     }
     setErro("");
@@ -153,6 +173,7 @@ export default function FormContrato({
                 setProjetoId(e.target.value ? Number(e.target.value) : "");
                 setPropostaId("");
               }}
+              disabled={editandoComProposta}
               className={`${cls.input} !bg-white`}
             >
               <option value="">{projetos.length === 0 ? "Nenhum projeto disponível" : "Selecione um projeto"}</option>
@@ -172,11 +193,15 @@ export default function FormContrato({
             id="contrato-proposta"
             value={propostaId}
             onChange={(e) => setPropostaId(e.target.value ? Number(e.target.value) : "")}
-            disabled={projetoId === ""}
+            disabled={projetoId === "" || editandoComProposta}
             className={`${cls.input} !bg-white`}
           >
             <option value="">
-              {projetoId === "" ? "Escolha o projeto primeiro" : propostasDoProjeto.length === 0 ? "Este projeto não tem propostas" : "Selecione a proposta"}
+              {projetoId === ""
+                ? "Escolha o projeto primeiro"
+                : propostasDoProjeto.length === 0
+                ? "Nenhuma proposta com termos acordados aguardando contrato"
+                : "Selecione a proposta"}
             </option>
             {propostasDoProjeto.map((p) => (
               <option key={p.idProposta} value={p.idProposta}>
@@ -185,8 +210,14 @@ export default function FormContrato({
               </option>
             ))}
           </select>
+          {propostaSelecionada && (
+            <p className="mt-2 text-[13px] font-semibold text-emerald-700">
+              Valor acordado: {formatarMoeda(contrato?.valorContrato ?? propostaSelecionada.valorProposta)}
+            </p>
+          )}
           <p className="mt-1 text-[12px] text-ink-400">
-            O contrato fica “aguardando aceite”; ao ser aceito, o valor da proposta é somado ao arrecadado do projeto.
+            Só aparecem propostas com os termos acordados (aceitas por você ou com contraproposta aceita pelo autor). O contrato
+            fica aguardando a sua confirmação; ao confirmá-lo, o autor vira sócio e o valor acordado é somado ao arrecadado.
           </p>
         </div>
       </div>
@@ -194,7 +225,7 @@ export default function FormContrato({
       <div className="mt-6 flex flex-wrap gap-3">
         <button type="submit" disabled={salvando} className={cls.btnPrimario}>
           {salvando ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
-          {contrato ? "Salvar alterações" : "Criar contrato"}
+          {contrato ? "Salvar alterações" : "Formalizar contrato"}
         </button>
         <button type="button" onClick={onCancelar} disabled={salvando} className={cls.btnSecundario}>
           <X size={16} /> Cancelar

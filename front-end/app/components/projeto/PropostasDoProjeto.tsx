@@ -7,7 +7,9 @@ import Alerta from "../ui/Alerta";
 import { cls } from "../ui/estilos";
 import { useFeedback } from "../ui/FeedbackProvider";
 import { ChipSituacao } from "./ChipsNegociacao";
-import { contrapropostasDa, situacaoNegociacao, temContraPendente } from "../../lib/negociacao";
+import { contratoDaProposta, contrapropostasDa, situacaoNegociacao, temContraPendente } from "../../lib/negociacao";
+import { listarContratos } from "../../services/contrato.service";
+import { Contrato } from "../../types/Contrato";
 import { listarContraPropostasDoProjeto } from "../../services/contraProposta.service";
 import { ContraProposta } from "../../types/ContraProposta";
 import { mensagemErro } from "../../lib/api";
@@ -32,6 +34,7 @@ export default function PropostasDoProjeto({
   const { notificar, confirmar } = useFeedback();
   const [propostas, setPropostas] = useState<Proposta[]>([]);
   const [contras, setContras] = useState<ContraProposta[]>([]);
+  const [contratos, setContratos] = useState<Contrato[] | undefined>(undefined);
   const [loading, setLoading] = useState(true);
   const [erro, setErro] = useState("");
   const [processando, setProcessando] = useState<number | null>(null);
@@ -40,10 +43,12 @@ export default function PropostasDoProjeto({
     setLoading(true);
     setErro("");
     try {
-      const [lista, listaContras] = await Promise.all([
+      const [lista, listaContras, listaContratos] = await Promise.all([
         listarPropostasDoProjeto(projetoId),
         listarContraPropostasDoProjeto(projetoId).catch(() => [] as ContraProposta[]),
+        listarContratos().catch(() => undefined),
       ]);
+      setContratos(listaContratos ?? undefined);
       setPropostas([...(lista ?? [])].sort((a, b) => b.idProposta - a.idProposta));
       setContras(listaContras ?? []);
     } catch (e) {
@@ -60,7 +65,7 @@ export default function PropostasDoProjeto({
   async function decidir(p: Proposta, aceitar: boolean) {
     const ok = await confirmar(
       aceitar
-        ? `Aceitar a proposta #${p.idProposta} (${formatarMoeda(p.valorProposta)})? O valor é somado ao arrecadado e o autor entra na equipe como sócio, se ainda não fizer parte dela.`
+        ? `Aceitar os termos da proposta #${p.idProposta} (${formatarMoeda(p.valorProposta)})? A negociação fica acordada e você segue para formalizar e confirmar o contrato; o valor entra no arrecadado e o autor entra na equipe como sócio quando o contrato for confirmado.`
         : `Recusar a proposta #${p.idProposta}?`,
       { titulo: aceitar ? "Aceitar proposta" : "Recusar proposta", confirmarLabel: aceitar ? "Aceitar" : "Recusar", perigo: !aceitar }
     );
@@ -69,7 +74,7 @@ export default function PropostasDoProjeto({
     try {
       const atualizada = aceitar ? await aceitarProposta(p.idProposta) : await recusarProposta(p.idProposta);
       setPropostas((l) => l.map((x) => (x.idProposta === p.idProposta ? { ...x, ...atualizada } : x)));
-      notificar(aceitar ? "Proposta aceita." : "Proposta recusada.", "sucesso");
+      notificar(aceitar ? "Termos acordados. Abra a proposta para formalizar o contrato." : "Proposta recusada.", "sucesso");
       if (aceitar) onMudanca?.();
     } catch (e) {
       notificar(mensagemErro(e, "Não foi possível registrar a decisão."));
@@ -97,7 +102,12 @@ export default function PropostasDoProjeto({
             const pendente = (p.statusProposta ?? "PENDENTE") === "PENDENTE";
             const daProposta = contrapropostasDa(p.idProposta, contras);
             const contraAberta = temContraPendente(daProposta);
-            const situacao = situacaoNegociacao(p, daProposta, ehCriador ? "dono" : "outro");
+            const situacao = situacaoNegociacao(
+              p,
+              daProposta,
+              ehCriador ? "dono" : "outro",
+              contratos ? contratoDaProposta(p.idProposta, contratos) : undefined
+            );
             return (
               <li key={p.idProposta} className={`${cls.linha} flex flex-wrap items-start justify-between gap-3`}>
                 <div className="min-w-0 flex-[1_1_18rem]">

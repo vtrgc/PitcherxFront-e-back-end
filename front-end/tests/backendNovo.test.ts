@@ -101,8 +101,16 @@ describe("autoria e situação da negociação", () => {
     expect(situacaoNegociacao(p, pend, "autor")).toMatchObject({ codigo: "contra_pendente", rotulo: "Contraproposta recebida", minhaVez: true });
     expect(situacaoNegociacao(p, pend, "dono")).toMatchObject({ minhaVez: false });
     const aceita = [{ ...pend[0], status: "ACEITA" }];
-    expect(situacaoNegociacao(p, aceita, "dono")).toMatchObject({ codigo: "contra_aceita", minhaVez: true });
-    expect(valorAcordado(p, aceita)).toBe(80);
+    // Ao aceitar a contraproposta o backend passa a proposta para ACORDADA com o valor acordado.
+    const acordada = { ...p, statusProposta: "ACORDADA", valorProposta: 80 };
+    expect(situacaoNegociacao(acordada, aceita, "dono", null)).toMatchObject({ codigo: "acordada", minhaVez: true });
+    expect(situacaoNegociacao(acordada, aceita, "autor", null)).toMatchObject({ codigo: "acordada", minhaVez: false });
+    expect(valorAcordado(acordada, aceita)).toBe(80);
+    const contrato = { idContrato: 9, tituloContrato: "c", descricaoContrato: "d", dataInicioContrato: "", dataFimContrato: "", active: true, projetoId: 1, propostaId: 1, statusContrato: "PENDENTE" };
+    // O criador formaliza e também confirma o contrato principal.
+    expect(situacaoNegociacao(acordada, aceita, "dono", contrato)).toMatchObject({ codigo: "contrato_pendente", minhaVez: true });
+    expect(situacaoNegociacao(acordada, aceita, "autor", contrato)).toMatchObject({ codigo: "contrato_pendente", minhaVez: false });
+    expect(situacaoNegociacao({ ...acordada, statusProposta: "ACEITA" }, aceita, "autor", { ...contrato, statusContrato: "ACEITE" }).codigo).toBe("aceita");
     expect(situacaoNegociacao({ ...p, statusProposta: "RECUSADA" }, aceita, "autor").codigo).toBe("recusada");
   });
 });

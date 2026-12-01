@@ -14,6 +14,19 @@ import lombok.Setter;
 @Table(name = "proposta")
 public class Proposta {
 
+    /**
+     * Ciclo de vida da proposta (sincronizado com contraproposta e contrato):
+     *  PENDENTE  -> em negociação (o criador pode aceitar, recusar ou contrapropor);
+     *  ACORDADA  -> termos e valor fechados (aceite do criador ou contraproposta aceita pelo autor);
+     *               o criador formaliza e confirma o contrato;
+     *  ACEITA    -> contrato confirmado: autor vinculado como sócio e valor somado ao arrecadado;
+     *  RECUSADA  -> negociação encerrada pelo criador.
+     */
+    public static final String PENDENTE = "PENDENTE";
+    public static final String ACORDADA = "ACORDADA";
+    public static final String ACEITA = "ACEITA";
+    public static final String RECUSADA = "RECUSADA";
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id_proposta")
@@ -34,6 +47,6 @@ public class Proposta {
     private Usuario usuario;
 
     @Column(name = "status_proposta", nullable = false)
-    private String statusProposta = "PENDENTE";
+    private String statusProposta = PENDENTE;
 
 }

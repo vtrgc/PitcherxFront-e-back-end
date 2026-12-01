@@ -19,6 +19,7 @@ import { useFeedback } from "../components/ui/FeedbackProvider";
 import { useAuth } from "../context/AuthContext";
 import { ApiError, mensagemErro } from "../lib/api";
 import { formatarDataHora } from "../lib/date";
+import { formatarMoeda } from "../lib/validacao";
 import { Contrato, ContratoRequest } from "../types/Contrato";
 import { Projeto } from "../types/Projeto";
 import { listarContratos, criarContrato, atualizarContrato, excluirContrato, aceitarContrato } from "../services/contrato.service";
@@ -141,32 +142,34 @@ function ContratosPageContent() {
       notificar("Contrato atualizado.", "sucesso");
     } else {
       await criarContrato(dados);
-      notificar("Contrato criado.", "sucesso");
+      notificar("Contrato formalizado. Confirme-o para concluir a negociação.", "sucesso");
     }
     setMostrarForm(false);
     setEditando(null);
     await carregar();
   }
 
-  // PUT /contrato/{id}/aceitar: só o autor da proposta formalizada (ou o admin).
-  const autorDaProposta = useMemo(() => new Map(propostas.map((p) => [p.idProposta, p.usuarioId ?? p.autor?.id ?? null])), [propostas]);
+  // PUT /contrato/{id}/aceitar: o CRIADOR do projeto (ou o admin) confirma o contrato principal.
   const podeAceitar = (c: Contrato) =>
-    c.statusContrato === "PENDENTE" &&
-    (isAdmin || (c.propostaId != null && idUsuario != null && autorDaProposta.get(c.propostaId) === idUsuario));
+    c.statusContrato === "PENDENTE" && (podeGerenciar(c.projetoId) || (c.criadorProjetoId != null && c.criadorProjetoId === idUsuario));
+  const propostasComContrato = useMemo(
+    () => new Set(contratos.map((c) => c.propostaId).filter((v): v is number => v != null)),
+    [contratos]
+  );
 
   async function aceitar(contrato: Contrato) {
     const ok = await confirmar(
-      `Aceitar o contrato "${contrato.tituloContrato}"? O valor da proposta vinculada será somado ao arrecadado do projeto.`,
-      { titulo: "Aceitar contrato", confirmarLabel: "Aceitar" }
+      `Confirmar o contrato "${contrato.tituloContrato}" (${formatarMoeda(contrato.valorContrato ?? null)})? A negociação é concluída: o autor da proposta passa a ser sócio e o valor acordado é somado ao arrecadado do projeto.`,
+      { titulo: "Confirmar contrato", confirmarLabel: "Confirmar contrato" }
     );
     if (!ok) return;
     setAceitando(contrato.idContrato);
     try {
       const atualizado = await aceitarContrato(contrato.idContrato);
       setContratos((l) => l.map((c) => (c.idContrato === contrato.idContrato ? { ...c, ...atualizado } : c)));
-      notificar("Contrato aceito.", "sucesso");
+      notificar("Contrato confirmado. Negociação concluída.", "sucesso");
     } catch (error) {
-      notificar(mensagemErro(error, "Não foi possível aceitar o contrato."));
+      notificar(mensagemErro(error, "Não foi possível confirmar o contrato."));
     } finally {
       setAceitando(null);
     }
@@ -247,6 +250,7 @@ function ContratosPageContent() {
             projetoInicial={projetoIdParam && podeGerenciar(projetoIdParam) ? projetoIdParam : ""}
             propostas={propostas}
             propostaInicial={propostaIdParam ?? ""}
+            propostasComContrato={propostasComContrato}
             onEnviar={salvar}
             onCancelar={() => {
               setMostrarForm(false);
@@ -287,6 +291,8 @@ function ContratosPageContent() {
             // Contrato aceito não é mais alterado (regra do backend); excluir continua possível.
             const gerenciavel = podeGerenciar(contrato.projetoId);
             const editavel = gerenciavel && contrato.statusContrato !== "ACEITE";
+            // Contrato confirmado é o registro final da negociação: só o admin exclui.
+            const excluivel = gerenciavel && (isAdmin || contrato.statusContrato !== "ACEITE");
             return (
               <article key={contrato.idContrato} className={`${cls.card} flex flex-col p-5`}>
                 <div className="flex items-center justify-between gap-2">
@@ -310,6 +316,7 @@ function ContratosPageContent() {
                         <Pencil size={15} />
                       </button>
                       )}
+                      {excluivel && (
                       <button
                         type="button"
                         onClick={() => excluir(contrato)}
@@ -318,6 +325,7 @@ function ContratosPageContent() {
                       >
                         <Trash2 size={15} />
                       </button>
+                      )}
                     </div>
                   )}
                 </div>
@@ -326,6 +334,24 @@ function ContratosPageContent() {
                 <p className={`${cls.texto} mt-1.5 line-clamp-3 break-words`}>{contrato.descricaoContrato}</p>
                 <p className="text-[0.8125rem] text-ink-500 mt-3">
                   {formatarDataHora(contrato.dataInicioContrato)} até {formatarDataHora(contrato.dataFimContrato)}
+                </p>
+                <p className="mt-1.5 text-[13px] text-ink-700">
+                  Valor acordado: <span className="font-bold text-ink-900">{formatarMoeda(contrato.valorContrato ?? null)}</span>
+                  {contrato.propostaId != null && (
+                    <>
+                      {" · "}
+                      <Link href={`/propostas/${contrato.propostaId}`} className="font-semibold text-brand-700 hover:underline">
+                        Proposta #{contrato.propostaId}
+                      </Link>
+                    </>
+                  )}
+                </p>
+                <p className="mt-1 text-[12.5px] text-ink-500">
+                  {contrato.statusContrato === "ACEITE"
+                    ? "Confirmado pelo criador do projeto. Negociação concluída."
+                    : podeGerenciar(contrato.projetoId)
+                    ? "Aguardando a sua confirmação para concluir a negociação."
+                    : "Aguardando a confirmação do criador do projeto."}
                 </p>
 
                 <Link
@@ -344,7 +370,7 @@ function ContratosPageContent() {
                     className={`${cls.btnPrimario} mt-4 self-start !text-[13px]`}
                   >
                     {aceitando === contrato.idContrato ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
-                    Aceitar contrato
+                    Confirmar contrato
                   </button>
                 )}
 

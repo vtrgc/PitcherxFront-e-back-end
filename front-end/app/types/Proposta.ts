@@ -11,8 +11,11 @@ export interface PropostaRequest {
   autor?: AutorProposta | null;
 }
 
-/** "PENDENTE" | "ACEITA" | "RECUSADA" */
-export type StatusProposta = "PENDENTE" | "ACEITA" | "RECUSADA";
+/**
+ * PENDENTE (em negociação) → ACORDADA (termos fechados; contrato em formalização pelo criador)
+ * → ACEITA (contrato confirmado). RECUSADA encerra.
+ */
+export type StatusProposta = "PENDENTE" | "ACORDADA" | "ACEITA" | "RECUSADA";
 
 import type { AutorProposta } from "../lib/autoriaProposta";
 
