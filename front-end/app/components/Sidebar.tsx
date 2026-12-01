@@ -3,11 +3,14 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { LogOut } from "lucide-react";
+import { LogOut, UserPlus } from "lucide-react";
+import { PARAMETRO_OUTRA_CONTA } from "../lib/sessaoAba";
 import { useAuth } from "../context/AuthContext";
 import { useNotificacoes } from "../context/NotificacoesContext";
+import { useMensagensNaoLidas } from "../context/MensagensContext";
 import { NAV_ADMIN, NAV_USUARIO, itemAtivo, textoContador } from "./navegacao";
 import Avatar from "./ui/Avatar";
+import SinoNotificacoes from "./SinoNotificacoes";
 
 const NAV_LINK_BASE =
   "relative flex items-center gap-[0.7rem] rounded-lg border-l-2 border-transparent py-[0.55rem] pr-[0.65rem] pl-[0.375rem] text-[0.8375rem] font-medium text-ink-500 transition-colors hover:text-ink-900 hover:bg-ink-50";
@@ -18,12 +21,16 @@ export default function Sidebar() {
   const { usuario, isAdmin, logout } = useAuth();
   const pathname = usePathname();
   const { naoLidas } = useNotificacoes();
-  const itens = isAdmin ? NAV_ADMIN : NAV_USUARIO;
+  // Notificações ficam no sino do topo (não se repetem na lista).
+  const itens = (isAdmin ? NAV_ADMIN : NAV_USUARIO).filter((item) => item.href !== "/notificacoes");
   const contador = textoContador(naoLidas);
+  const { naoLidas: mensagensNaoLidas } = useMensagensNaoLidas();
+  const contadorMensagens = textoContador(mensagensNaoLidas);
 
   return (
     <aside className="relative bg-white text-ink-900 flex h-full w-60 flex-col border-r border-ink-100">
-      <Link href={isAdmin ? "/admin" : "/feed"} className="relative flex items-center gap-2.5 px-5 pt-6 pb-5">
+      <div className="relative flex items-center gap-2 pt-6 pr-3 pb-5 pl-5">
+      <Link href={isAdmin ? "/admin" : "/feed"} className="flex min-w-0 flex-1 items-center gap-2.5">
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-brand-gradient">
           <Image src="/logo.png" alt="" width={17} height={17} className="rounded-full" />
         </span>
@@ -36,11 +43,14 @@ export default function Sidebar() {
           </span>
         )}
       </Link>
+        {/* Notificações no topo: sino com contador e painel das mais recentes. */}
+        <SinoNotificacoes />
+      </div>
 
       <nav aria-label="Navegação principal" className="relative flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3">
-        {itens.map(({ href, label, icon: Icon, emBreve, contadorNotificacoes }) => {
+        {itens.map(({ href, label, icon: Icon, emBreve, contadorNotificacoes, contadorMensagens: comContadorMensagens }) => {
           const ativo = itemAtivo(pathname, href);
-          const badge = contadorNotificacoes ? contador : null;
+          const badge = contadorNotificacoes ? contador : comContadorMensagens ? contadorMensagens : null;
           return (
             <Link
               key={href}
@@ -85,6 +95,16 @@ export default function Sidebar() {
             <LogOut size={15} aria-hidden="true" />
           </button>
         </div>
+        {/* Cada aba tem a própria sessão: a nova aba abre o login sem herdar esta conta. */}
+        <a
+          href={`/auth/login?${PARAMETRO_OUTRA_CONTA}=1`}
+          target="_blank"
+          rel="noopener"
+          className="mt-0.5 flex items-center gap-2 rounded-lg px-2 py-1.5 text-[12px] font-medium text-ink-500 transition-colors hover:bg-ink-50 hover:text-ink-900"
+        >
+          <UserPlus size={14} aria-hidden="true" /> Entrar com outra conta
+          <span className="sr-only"> (abre em uma nova aba)</span>
+        </a>
       </div>
     </aside>
   );

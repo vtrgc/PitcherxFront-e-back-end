@@ -1,11 +1,13 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Sparkles } from "lucide-react";
 
 import PageShell from "../components/PageShell";
 import SearchBar from "../components/SearchBar";
 import CriarPost from "../components/CriarPost";
+import Recomendacoes from "../components/projeto/Recomendacoes";
 import PostCard from "../components/PostCard";
 import EmptyState from "../components/EmptyState";
 import Alerta from "../components/ui/Alerta";
@@ -67,10 +69,12 @@ export default function FeedPage() {
 
   return (
     <PageShell area="usuario">
-      <div className="pb-5 mb-1">
-        <p className={cls.eyebrow}>O feed</p>
-        <h1 className={cls.h1}>O que estão lançando agora</h1>
-      </div>
+      <CabecalhoPagina
+        icone={Sparkles}
+        rotulo="O feed"
+        titulo="O que estão lançando agora"
+        descricao="Ideias, projetos e novidades da comunidade PitcherX."
+      />
 
       <SearchBar
         value={busca}
@@ -84,6 +88,7 @@ export default function FeedPage() {
         rotulo="Pesquisar publicações"
       />
       <CriarPost atualizarFeed={carregarPosts} />
+      <Recomendacoes className="border-b border-ink-100 pb-5" />
 
       {erroCarregamento && !loading && (
         <Alerta titulo="Erro ao carregar o feed" onTentarNovamente={carregarPosts}>

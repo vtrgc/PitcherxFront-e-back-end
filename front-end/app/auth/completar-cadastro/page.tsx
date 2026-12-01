@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Briefcase, Camera, Check, Loader2, MapPin } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, ArrowRight, BadgeCheck, Briefcase, Camera, Check, Loader2, LogOut, MapPin } from "lucide-react";
 import Footer from "../../components/Footer";
 import { CarregandoSessao } from "../../components/PageShell";
 import Alerta from "../../components/ui/Alerta";
@@ -16,6 +16,9 @@ import { useAuth } from "../../context/AuthContext";
 import { useRequireAuth } from "../../hook/useRequireAuth";
 import { useDadosPerfil } from "../../hook/useDadosPerfil";
 import { FotoPendente, liberarFoto } from "../../lib/imagemPerfil";
+import { caminhoInternoSeguro } from "../../lib/image";
+import { cadastroCompleto, exigeInformacoesPessoais, pendenciasDoCadastro } from "../../lib/primeiroAcesso";
+import { documentoDoTipoCadastro } from "../../lib/documentosIdentidade";
 import {
   CamposEnderecoValor,
   CamposProfissionalValor,
@@ -40,26 +43,60 @@ const ETAPAS = [
   { chave: "localizacao", titulo: "Localização", icone: MapPin },
 ] as const;
 
+/** Etapas do cadastro já concluídas quando a pessoa chega aqui depois da aprovação. */
+const ETAPAS_CONCLUIDAS = ["Dados", "E-mail", "Foto", "Aprovação"];
+
 /**
- * Etapa pós-cadastro. O cadastro (`POST /usuario/cadastro-usuario`) não autentica; a
- * tela de cadastro já faz o login com as credenciais digitadas e só então chega aqui.
- * Esta página é protegida (exige sessão) e nada nela é obrigatório: "Fazer isso depois"
- * leva ao feed sem bloquear o uso da plataforma.
+ * Etapa "Informações pessoais" do cadastro (a última). O cadastro em etapas termina com a
+ * administração aprovando a foto de identidade; depois disso, enquanto faltar alguma informação
+ * obrigatória, o login e todas as páginas protegidas trazem a pessoa para cá (`?aprovado=1`,
+ * ver lib/primeiroAcesso.ts). Contas antigas chegam pela verificação do código
+ * (`/auth/verificar-conta?novo=1`).
+ *
+ * Obrigatório: informações profissionais (CPF/CNPJ e área de atuação) e localização. A foto é
+ * opcional. Só depois de salvar as obrigatórias a pessoa segue para a plataforma — não há
+ * "Fazer isso depois"; dá para sair da conta.
+ * Contas que não precisam da etapa (só de empresa) continuam vendo tudo como opcional.
  */
 export default function CompletarCadastroPage() {
+  return (
+    <Suspense fallback={<CarregandoSessao />}>
+      <CompletarCadastroConteudo />
+    </Suspense>
+  );
+}
+
+function CompletarCadastroConteudo() {
   const router = useRouter();
-  const { pronto, usuario } = useRequireAuth("usuario");
+  const searchParams = useSearchParams();
+  const aprovado = searchParams.get("aprovado") === "1";
+  const destinoPedido = caminhoInternoSeguro(searchParams.get("redirect"));
+  const destino = destinoPedido || "/feed";
+  // Única página liberada enquanto o cadastro está incompleto.
+  const { pronto, usuario } = useRequireAuth("usuario", { permitirCadastroIncompleto: true });
+  const { logout, atualizarUsuarioLocal } = useAuth();
+  const obrigatorio = !!usuario && exigeInformacoesPessoais(usuario.roles);
   const dados = useDadosPerfil(pronto ? usuario?.idUsuario : null);
   const verificado = useRef(false);
 
-  // Quem já tem perfil profissional completa/edita pela página de edição.
-  useEffect(() => {
-    if (!pronto || dados.carregando || verificado.current) return;
-    verificado.current = true;
-    if (dados.perfil && !dados.erro) router.replace("/perfil/editar");
-  }, [pronto, dados.carregando, dados.perfil, dados.erro, router]);
+  const carregouSemErro = pronto && !dados.carregando && !dados.erro && !dados.erroEndereco;
+  const completo = carregouSemErro && cadastroCompleto(pendenciasDoCadastro(dados));
 
-  if (!pronto || !usuario || dados.carregando || (dados.perfil && !dados.erro)) return <CarregandoSessao />;
+  // Com os dados do servidor em mãos, decide se a pessoa ainda precisa desta etapa.
+  useEffect(() => {
+    if (!carregouSemErro || verificado.current) return;
+    verificado.current = true;
+    if (obrigatorio) {
+      atualizarUsuarioLocal({ cadastroCompleto: completo });
+      // Já estava tudo salvo (ex.: completou em outro aparelho): segue para onde ia.
+      if (completo) router.replace(aprovado || destinoPedido ? destino : "/perfil/editar");
+    } else if (dados.perfil) {
+      // Quem já tem perfil profissional completa/edita pela página de edição.
+      router.replace("/perfil/editar");
+    }
+  }, [carregouSemErro, obrigatorio, completo, dados.perfil, aprovado, destinoPedido, destino, atualizarUsuarioLocal, router]);
+
+  if (!pronto || !usuario || dados.carregando || (obrigatorio ? completo : dados.perfil && !dados.erro)) return <CarregandoSessao />;
 
   return (
     <>
@@ -73,9 +110,20 @@ export default function CompletarCadastroPage() {
               Pitcher<span className="text-brand-300">X</span>
             </span>
           </span>
-          <Link href="/feed" className="text-[13.5px] font-semibold text-ink-500 hover:text-ink-900">
-            Fazer isso depois
-          </Link>
+          {obrigatorio ? (
+            // Não há como pular a etapa; quem não quiser preencher agora pode sair da conta.
+            <button
+              type="button"
+              onClick={() => logout()}
+              className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-ink-500 hover:text-ink-900"
+            >
+              <LogOut size={14} aria-hidden="true" /> Sair
+            </button>
+          ) : (
+            <Link href={destino} className="text-[13.5px] font-semibold text-ink-500 hover:text-ink-900">
+              Fazer isso depois
+            </Link>
+          )}
         </div>
       </header>
 
@@ -83,14 +131,27 @@ export default function CompletarCadastroPage() {
         <div className="mx-auto w-full max-w-3xl">
           {dados.erro || dados.erroEndereco ? (
             <Alerta titulo="Não foi possível carregar seus dados" onTentarNovamente={dados.recarregar}>
-              {dados.erro || dados.erroEndereco} Você pode tentar novamente ou{" "}
-              <Link href="/feed" className="font-semibold underline">
-                continuar para a plataforma
-              </Link>
-              .
+              {dados.erro || dados.erroEndereco}{" "}
+              {obrigatorio ? (
+                "Tente novamente para concluir o seu cadastro."
+              ) : (
+                <>
+                  Você pode tentar novamente ou{" "}
+                  <Link href={destino} className="font-semibold underline">
+                    continuar para a plataforma
+                  </Link>
+                  .
+                </>
+              )}
             </Alerta>
           ) : (
-            <Assistente perfilInicial={dados.perfil} enderecoInicialApi={dados.endereco} />
+            <Assistente
+              perfilInicial={dados.perfil}
+              enderecoInicialApi={dados.endereco}
+              aprovado={aprovado}
+              obrigatorio={obrigatorio}
+              destino={destino}
+            />
           )}
         </div>
       </main>
@@ -100,12 +161,35 @@ export default function CompletarCadastroPage() {
   );
 }
 
-function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: PerfilUsuario | null; enderecoInicialApi: Endereco | null }) {
+function Assistente({
+  perfilInicial,
+  enderecoInicialApi,
+  aprovado,
+  obrigatorio,
+  destino,
+}: {
+  perfilInicial: PerfilUsuario | null;
+  enderecoInicialApi: Endereco | null;
+  /** Chegou pelo primeiro acesso depois da aprovação da foto de identidade. */
+  aprovado: boolean;
+  /** Informações profissionais e localização são obrigatórias para esta conta. */
+  obrigatorio: boolean;
+  /** Para onde seguir ao concluir (e, quando nada é obrigatório, ao deixar para depois). */
+  destino: string;
+}) {
   const router = useRouter();
   const { usuario, atualizarUsuarioLocal, recarregarUsuario } = useAuth();
 
-  const [etapa, setEtapa] = useState(0);
-  const [concluidas, setConcluidas] = useState<Set<number>>(new Set());
+  // O que já estava salvo quando a tela abriu: essas etapas aparecem como concluídas e, se só
+  // faltar a localização, o assistente começa por ela.
+  const [pendentesIniciais] = useState(() => pendenciasDoCadastro({ perfil: perfilInicial, endereco: enderecoInicialApi }));
+  const [etapa, setEtapa] = useState(() => (obrigatorio && !pendentesIniciais.profissional ? 2 : 0));
+  const [concluidas, setConcluidas] = useState<Set<number>>(() => {
+    const feitas = new Set<number>();
+    if (!pendentesIniciais.profissional) feitas.add(1);
+    if (!pendentesIniciais.localizacao) feitas.add(2);
+    return feitas;
+  });
   const [algoSalvo, setAlgoSalvo] = useState(false);
 
   const [foto, setFoto] = useState<FotoPendente>(null);
@@ -130,6 +214,12 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
   if (!usuario) return null;
   const idUsuario = usuario.idUsuario;
   const ultima = etapa === ETAPAS.length - 1;
+  // A etapa atual é obrigatória e ainda não foi salva: não dá para avançar sem preencher.
+  const pendentes = pendenciasDoCadastro({ perfil, endereco });
+  // Pessoa física informa o CPF; empresa, o CNPJ (contas anteriores à escolha: qualquer um).
+  const documento = documentoDoTipoCadastro(usuario.tipoCadastro);
+  const nomeDocumento = documento === "CNPJ" ? "o CNPJ da empresa" : documento === "CPF" ? "seu CPF" : "seu CPF ou CNPJ";
+  const etapaObrigatoria = obrigatorio && ((etapa === 1 && pendentes.profissional) || (etapa === 2 && pendentes.localizacao));
 
   function irPara(indice: number) {
     setErro("");
@@ -140,7 +230,14 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
 
   function concluirFluxo(salvouAlgo: boolean) {
     recarregarUsuario().catch(() => undefined);
-    router.replace(salvouAlgo ? "/perfil?salvo=completo" : "/feed");
+    if (obrigatorio) {
+      // Só se chega aqui com as etapas obrigatórias salvas (nenhuma avança sem isso): libera
+      // a plataforma e segue para onde a pessoa ia (o feed, por padrão).
+      atualizarUsuarioLocal({ cadastroCompleto: true });
+      router.replace(destino);
+      return;
+    }
+    router.replace(salvouAlgo ? "/perfil?salvo=completo" : destino);
   }
 
   /** O que a etapa atual vai enviar (null = nada preenchido, apenas avança). */
@@ -155,18 +252,23 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
     if (salvandoRef.current) return;
     setErro("");
 
-    if (!etapaTemDados()) {
+    if (!etapaTemDados() && !etapaObrigatoria) {
       if (ultima) concluirFluxo(algoSalvo);
       else irPara(etapa + 1);
       return;
     }
 
-    // Validação da etapa atual antes de enviar.
+    // Validação da etapa atual antes de enviar (numa etapa obrigatória em branco, ela mostra
+    // o que falta preencher).
     if (etapa === 1) {
-      const e = validarProfissional(prof);
+      const e = validarProfissional(prof, documento);
       setErrosProf(e);
       if (Object.keys(e).length > 0) {
-        setErro("Para salvar suas informações profissionais, preencha os três campos. Se preferir, deixe todos em branco e continue.");
+        setErro(
+          obrigatorio
+            ? `Para continuar, informe sua área de atuação e ${documento === "CNPJ" ? "um CNPJ válido" : documento === "CPF" ? "um CPF válido" : "um CPF ou CNPJ válido"}.`
+            : "Para salvar suas informações profissionais, preencha os três campos. Se preferir, deixe todos em branco e continue."
+        );
         return;
       }
     }
@@ -174,7 +276,11 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
       const e = validarEndereco(end);
       setErrosEnd(e);
       if (Object.keys(e).length > 0) {
-        setErro("Para salvar sua localização, preencha todos os campos. Se preferir, deixe todos em branco e conclua.");
+        setErro(
+          obrigatorio
+            ? "Para concluir o cadastro, preencha todos os campos da localização."
+            : "Para salvar sua localização, preencha todos os campos. Se preferir, deixe todos em branco e conclua."
+        );
         return;
       }
     }
@@ -209,24 +315,56 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
     }
   }
 
-  const rotuloPrincipal = etapaTemDados()
-    ? ultima
-      ? "Salvar e concluir"
-      : "Salvar e continuar"
-    : ultima
-    ? "Concluir"
-    : "Continuar sem preencher";
+  const rotuloPrincipal =
+    etapaTemDados() || etapaObrigatoria
+      ? ultima
+        ? "Salvar e concluir"
+        : "Salvar e continuar"
+      : ultima
+      ? "Concluir"
+      : obrigatorio
+      ? "Continuar"
+      : "Continuar sem preencher";
 
   return (
     <div>
       <div className="text-center">
-        <p className={cls.eyebrow}>Olá, {usuario.nomeUsuario.split(" ")[0]}! Sua conta foi criada</p>
+        {aprovado && (
+          <div className="mb-5 flex flex-col items-center gap-3">
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3.5 py-1.5 text-[12.5px] font-bold text-emerald-800">
+              <BadgeCheck size={15} aria-hidden="true" /> Identidade aprovada pela administração
+            </span>
+            <ol className="flex flex-wrap items-center justify-center gap-1.5" aria-label="Etapas do cadastro">
+              {ETAPAS_CONCLUIDAS.map((nome) => (
+                <li
+                  key={nome}
+                  className="inline-flex items-center gap-1 rounded-full bg-ink-50 px-2.5 py-1 text-[11.5px] font-semibold text-ink-500"
+                >
+                  <Check size={12} className="text-emerald-600" aria-hidden="true" /> {nome}
+                  <span className="sr-only"> (concluída)</span>
+                </li>
+              ))}
+              <li
+                className="inline-flex items-center gap-1 rounded-full bg-brand-600 px-2.5 py-1 text-[11.5px] font-bold text-white shadow-glow"
+                aria-current="step"
+              >
+                Informações pessoais<span className="sr-only"> (etapa atual)</span>
+              </li>
+            </ol>
+          </div>
+        )}
+        <p className={cls.eyebrow}>
+          Olá, {usuario.nomeUsuario.split(" ")[0]}! {aprovado ? "Sua conta está ativa" : "Sua conta foi criada"}
+        </p>
         <h1 className="font-display mt-2 text-[1.75rem] font-extrabold leading-tight tracking-[-0.02em] text-ink-900 sm:text-[2.1rem]">
-          Vamos completar seu perfil
+          {aprovado ? "Complete suas informações pessoais" : "Vamos completar seu perfil"}
         </h1>
         <p className="mx-auto mt-3 max-w-xl text-[0.9375rem] leading-[1.65] text-ink-600">
-          Conte um pouco mais sobre você e deixe seu perfil pronto para criar conexões, compartilhar ideias e encontrar novas
-          oportunidades.
+          {obrigatorio
+            ? `${aprovado ? "Última etapa do cadastro. " : ""}Para começar a usar o PitcherX, informe ${nomeDocumento}, a área de atuação e a localização. A foto de perfil é opcional.`
+            : aprovado
+            ? "Última etapa do cadastro. Adicione sua foto, sua área de atuação e sua localização para deixar o perfil pronto para criar conexões e encontrar oportunidades."
+            : "Conte um pouco mais sobre você e deixe seu perfil pronto para criar conexões, compartilhar ideias e encontrar novas oportunidades."}
         </p>
       </div>
 
@@ -262,7 +400,7 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
         })}
       </ol>
       <p className="mt-2 text-center text-[12.5px] text-ink-400" aria-live="polite">
-        Etapa {etapa + 1} de {ETAPAS.length} · tudo aqui é opcional
+        Etapa {etapa + 1} de {ETAPAS.length} · {obrigatorio ? "só a foto é opcional" : "tudo aqui é opcional"}
       </p>
 
       <form
@@ -296,10 +434,19 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
               Informações profissionais
             </h2>
             <p className={`${cls.textoSuave} mb-5 mt-1`}>
-              Mostre sua área de atuação para quem procura parceiros e investidores. Para salvar, informe a área de
-              atuação e o CPF/CNPJ; o LinkedIn é opcional.
+              Mostre sua área de atuação para quem procura parceiros e investidores.{" "}
+              {obrigatorio
+                ? `Obrigatório: área de atuação e ${documento ?? "CPF/CNPJ"}. O LinkedIn é opcional.`
+                : `Para salvar, informe a área de atuação e o ${documento ?? "CPF/CNPJ"}; o LinkedIn é opcional.`}
             </p>
-            <CamposProfissional valor={prof} onChange={setProf} erros={errosProf} desabilitado={salvando} prefixoId="cc-prof" />
+            <CamposProfissional
+              valor={prof}
+              onChange={setProf}
+              erros={errosProf}
+              desabilitado={salvando}
+              prefixoId="cc-prof"
+              documento={documento}
+            />
           </>
         )}
 
@@ -309,7 +456,7 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
               Onde você está?
             </h2>
             <p className={`${cls.textoSuave} mb-5 mt-1`}>
-              No seu perfil aparece apenas o estado. O endereço completo não é exibido.
+              {obrigatorio ? "Obrigatório. " : ""}No seu perfil aparece apenas o estado. O endereço completo não é exibido.
             </p>
             <CamposEndereco valor={end} onChange={setEnd} erros={errosEnd} desabilitado={salvando} prefixoId="cc-end" />
           </>
@@ -322,8 +469,10 @@ function Assistente({ perfilInicial, enderecoInicialApi }: { perfilInicial: Perf
             <button type="button" onClick={() => irPara(etapa - 1)} disabled={salvando} className={cls.btnContorno}>
               <ArrowLeft size={16} aria-hidden="true" /> Voltar
             </button>
+          ) : obrigatorio ? (
+            <span aria-hidden="true" />
           ) : (
-            <Link href="/feed" className={`${cls.btnContorno} sm:!border-transparent sm:!bg-transparent`}>
+            <Link href={destino} className={`${cls.btnContorno} sm:!border-transparent sm:!bg-transparent`}>
               Fazer isso depois
             </Link>
           )}

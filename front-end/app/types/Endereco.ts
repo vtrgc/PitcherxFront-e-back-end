@@ -10,6 +10,8 @@ export interface EnderecoRequest {
   complemento: string;
   numeroCasa: number;
   usuarioId: number;
+  /** Obrigatória (migration V51). Pública: o perfil mostra "Cidade, UF". */
+  cidade: string;
 }
 
 export interface Endereco {
@@ -21,6 +23,8 @@ export interface Endereco {
   complemento: string | null;
   numeroCasa: number;
   usuarioId: number;
+  /** null nos endereços salvos antes da V51 (o perfil mostra só o estado). */
+  cidade?: string | null;
 }
 
 export const UFS = [

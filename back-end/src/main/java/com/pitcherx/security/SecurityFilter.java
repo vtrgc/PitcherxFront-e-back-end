@@ -2,7 +2,7 @@ package com.pitcherx.security;
 
 import com.pitcherx.model.Usuario;
 import com.pitcherx.repository.UsuarioRepository;
-import jakarta.persistence.EntityNotFoundException;
+import com.pitcherx.security.JwtAuthenticationException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -24,10 +24,13 @@ public class SecurityFilter extends OncePerRequestFilter {
 
     private final TokenConfig tokenConfig;
     private final UsuarioRepository usuarioRepository;
+    private final com.pitcherx.service.PresencaService presencaService;
 
-    public SecurityFilter(TokenConfig tokenConfig, UsuarioRepository usuarioRepository) {
+    public SecurityFilter(TokenConfig tokenConfig, UsuarioRepository usuarioRepository,
+                          com.pitcherx.service.PresencaService presencaService) {
         this.usuarioRepository = usuarioRepository;
         this.tokenConfig = tokenConfig;
+        this.presencaService = presencaService;
     }
 
     @Override
@@ -40,8 +43,14 @@ public class SecurityFilter extends OncePerRequestFilter {
             if (userDataOpt.isPresent()) {
                 JWTUserData userData = userDataOpt.get();
 
-                Usuario usuario = usuarioRepository.findUserByEmailUsuario(userData.emailUsuario())
-                        .orElseThrow(() -> new EntityNotFoundException("Usuário não encontrado!"));
+                // Usuário excluído ou desativado pelo administrador: o token deixa de valer
+                // imediatamente (antes continuava aceito até expirar; e um usuário excluído
+                // fazia o filtro lançar exceção).
+                Usuario usuario = usuarioRepository.findUserByEmailUsuario(userData.emailUsuario()).orElse(null);
+                if (usuario == null || !Boolean.TRUE.equals(usuario.getActive())) {
+                    filterChain.doFilter(request, response);
+                    return;
+                }
 
                 Set<SimpleGrantedAuthority> authorities = Optional.ofNullable(userData.roles())
                         .orElse(Collections.emptySet())
@@ -51,6 +60,8 @@ public class SecurityFilter extends OncePerRequestFilter {
 
                 UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(usuario, null, authorities);
                 SecurityContextHolder.getContext().setAuthentication(authenticationToken);
+                // Toda requisição autenticada conta como atividade ("online" nas mensagens).
+                presencaService.registrarAtividade(usuario.getIdUsuario());
             }
         }
         filterChain.doFilter(request, response);

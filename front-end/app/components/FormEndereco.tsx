@@ -7,6 +7,7 @@ import { mensagemErro } from "../lib/api";
 import { EnderecoCep, formatarCep } from "../lib/cep";
 import { somenteDigitos } from "../lib/validacao";
 import { LIMITES } from "../lib/limites";
+import { CIDADE_MAX } from "../lib/perfil";
 import { Endereco, EnderecoRequest, UFS } from "../types/Endereco";
 import { atualizarEndereco, criarEndereco, excluirEndereco } from "../services/endereco.service";
 import { cls } from "./ui/estilos";
@@ -21,6 +22,7 @@ function inicial(endereco: Endereco | null): Campos {
   return {
     cep: endereco?.cep ?? "",
     uf: endereco?.uf ?? "",
+    cidade: endereco?.cidade ?? "",
     bairro: endereco?.bairro ?? "",
     logradouro: endereco?.logradouro ?? "",
     complemento: endereco?.complemento ?? "",
@@ -32,6 +34,8 @@ export function validarEndereco(c: Campos): Erros {
   const erros: Erros = {};
   if (somenteDigitos(c.cep).length !== 8) erros.cep = "CEP deve ter 8 dígitos.";
   if (!UFS.includes(c.uf as (typeof UFS)[number])) erros.uf = "Selecione o estado.";
+  if (!c.cidade.trim()) erros.cidade = "Informe a cidade.";
+  else if (c.cidade.trim().length > CIDADE_MAX) erros.cidade = `Máximo de ${CIDADE_MAX} caracteres.`;
   if (!c.logradouro.trim()) erros.logradouro = "Informe o logradouro.";
   else if (c.logradouro.trim().length > LIMITES.textoEndereco) erros.logradouro = `Máximo de ${LIMITES.textoEndereco} caracteres.`;
   if (!c.numeroCasa.trim() || !/^\d{1,9}$/.test(c.numeroCasa.trim())) erros.numeroCasa = "Informe o número.";
@@ -69,12 +73,17 @@ export default function FormEndereco({
     setCampos((c) => ({ ...c, [campo]: valor }));
   }
 
-  // CEP completo: preenche logradouro, bairro e UF (editáveis). A cidade não é salva pela API.
+  // CEP completo: preenche cidade, logradouro, bairro e UF (todos editáveis).
   const preencher = useCallback((e: EnderecoCep) => {
-    setCampos((c) => ({ ...c, logradouro: e.logradouro || c.logradouro, bairro: e.bairro || c.bairro, uf: e.uf || c.uf }));
+    setCampos((c) => ({
+      ...c,
+      cidade: e.cidade || c.cidade,
+      logradouro: e.logradouro || c.logradouro,
+      bairro: e.bairro || c.bairro,
+      uf: e.uf || c.uf,
+    }));
   }, []);
   const cep = useConsultaCep(preencher);
-  const cidade = cep.estado.status === "encontrado" ? cep.estado.endereco.cidade : "";
 
   async function salvar() {
     const v = validarEndereco(campos);
@@ -86,6 +95,7 @@ export default function FormEndereco({
       const dados: EnderecoRequest = {
         cep: somenteDigitos(campos.cep),
         uf: campos.uf,
+        cidade: campos.cidade.trim(),
         bairro: campos.bairro.trim(),
         logradouro: campos.logradouro.trim(),
         complemento: campos.complemento.trim(),
@@ -164,7 +174,6 @@ export default function FormEndereco({
             },
           })}
           <StatusCep estado={cep.estado} id="end-cep-status" onRepetir={cep.repetir} />
-          {cidade && <p className="mt-0.5 text-[12px] text-ink-500">Cidade: {cidade} (não é salva pela API)</p>}
         </div>
         <div>
           <label htmlFor="end-uf" className={cls.label}>
@@ -186,10 +195,11 @@ export default function FormEndereco({
           </select>
           {erros.uf && <p className="mt-1 text-[13px] text-red-600">{erros.uf}</p>}
         </div>
+        {campo("cidade", "Cidade", { maxLength: CIDADE_MAX, autoComplete: "address-level2" })}
         {campo("bairro", "Bairro", { maxLength: LIMITES.textoEndereco })}
         {campo("logradouro", "Logradouro", { maxLength: LIMITES.textoEndereco, autoComplete: "address-line1" }, "sm:col-span-2")}
         {campo("numeroCasa", "Número", { inputMode: "numeric", maxLength: 9 })}
-        {campo("complemento", "Complemento", { maxLength: 120, autoComplete: "address-line2" }, "sm:col-span-2 md:col-span-3")}
+        {campo("complemento", "Complemento", { maxLength: 120, autoComplete: "address-line2" }, "sm:col-span-2")}
       </div>
 
       <div className="mt-6 flex flex-wrap gap-3">

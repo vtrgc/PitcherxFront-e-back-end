@@ -69,7 +69,7 @@ describe("lib/api", () => {
     const dados = await api<unknown[]>("/area", { method: "POST", body: "{}" });
     expect(dados).toEqual([{ idArea: 1 }]);
     const [url, init] = fetchMock.mock.calls[0];
-    expect(url).toBe("http://localhost:8080/area");
+    expect(url).toBe("/backend/area");
     expect(init.headers.Authorization).toBe(`Bearer ${token}`);
     expect(init.headers["Content-Type"]).toBe("application/json");
   });
@@ -156,14 +156,14 @@ describe("lib/api", () => {
 });
 
 describe("contratos dos serviços com o backend", () => {
-  it("GET /usuario/{id} envia também ?id= (o controller não usa @PathVariable)", async () => {
+  it("GET /usuario/{id} usa o id no caminho (o backend agora tem @PathVariable)", async () => {
     const fetchMock = vi.fn().mockResolvedValue(respostaJson(200, { idUsuario: 5 }));
     vi.stubGlobal("fetch", fetchMock);
     const { buscarUsuario } = await import("../app/services/usuario.service");
     await buscarUsuario(5);
     await buscarUsuario(5); // cache
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe("http://localhost:8080/usuario/5?id=5");
+    expect(fetchMock.mock.calls[0][0]).toBe("/backend/usuario/5");
   });
 
   it("redefinir senha usa PUT", async () => {
@@ -171,7 +171,7 @@ describe("contratos dos serviços com o backend", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { redefinirSenha } = await import("../app/services/usuario.service");
     await redefinirSenha(3, "a", "b");
-    expect(fetchMock.mock.calls[0][0]).toBe("http://localhost:8080/usuario/redefinir-senha/3");
+    expect(fetchMock.mock.calls[0][0]).toBe("/backend/usuario/redefinir-senha/3");
     expect(fetchMock.mock.calls[0][1].method).toBe("PUT");
   });
 
@@ -183,10 +183,10 @@ describe("contratos dos serviços com o backend", () => {
     vi.stubGlobal("fetch", fetchMock);
     const { buscarContagemCurtidas, buscarStatusCurtida } = await import("../app/services/curtida.service");
     expect(await buscarContagemCurtidas(1, 9)).toBe(4);
-    expect(fetchMock.mock.calls[0][0]).toBe("http://localhost:8080/curtida/contar-curtidas/1/9");
+    expect(fetchMock.mock.calls[0][0]).toBe("/backend/curtida/contar-curtidas/1/9");
     // Antes o objeto {jaCurtiu:false} era tratado como boolean "true".
     expect(await buscarStatusCurtida(7, 1, 9)).toEqual({ jaCurtiu: false, quantidadeCurtidas: 2 });
-    expect(fetchMock.mock.calls[1][0]).toBe("http://localhost:8080/curtida/status/7/1/9");
+    expect(fetchMock.mock.calls[1][0]).toBe("/backend/curtida/status/7/1/9");
   });
 
   it("login guarda o token e rejeita resposta sem token", async () => {
@@ -201,5 +201,56 @@ describe("contratos dos serviços com o backend", () => {
     await login({ emailUsuario: "a@a.com", senhaUsuario: "x" });
     expect(getToken()).toBe(token);
     await expect(login({ emailUsuario: "a@a.com", senhaUsuario: "x" })).rejects.toThrow();
+  });
+  it("foto de verificação sem login: multipart com e-mail, senha e arquivo, sem token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(respostaJson(200, { idUsuario: 4, statusAnaliseIdentidade: "PENDENTE", tentativasIdentidade: 1 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { enviarFotoVerificacaoSemLogin } = await import("../app/services/usuario.service");
+    const arquivo = new File([new Uint8Array([1, 2, 3])], "rosto.png", { type: "image/png" });
+    const r = await enviarFotoVerificacaoSemLogin(" lucas@exemplo.com ", "Senha123", arquivo);
+    expect(r.tentativasIdentidade).toBe(1);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/backend/usuario/cadastro/comprovante-identidade");
+    expect(init.method).toBe("POST");
+    const corpo = init.body as FormData;
+    expect(corpo.get("emailUsuario")).toBe("lucas@exemplo.com");
+    expect(corpo.get("senhaUsuario")).toBe("Senha123");
+    expect((corpo.get("arquivo") as File).name).toBe("rosto.png");
+    const headers = new Headers(init.headers);
+    expect(headers.get("Authorization")).toBeNull();
+    // o navegador define o boundary do multipart; o front não pode fixar Content-Type
+    expect(headers.get("Content-Type")).toBeNull();
+  });
+
+  it("reenviar código de verificação: POST autenticado, resposta 204", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { reenviarCodigoVerificacao } = await import("../app/services/usuario.service");
+    await expect(reenviarCodigoVerificacao()).resolves.toBeUndefined();
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/backend/usuario/reenviar-codigo-verificacao");
+    expect(init.method).toBe("POST");
+  });
+  it("recuperação de senha: o código é validado em POST /usuario/validar-token, sem token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { validarCodigoRedefinicao } = await import("../app/services/usuario.service");
+    await validarCodigoRedefinicao("ana@exemplo.com", "123456");
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe("/backend/usuario/validar-token");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(init.body)).toEqual({ emailUsuario: "ana@exemplo.com", codigoRedefinicao: "123456" });
+    expect(new Headers(init.headers).get("Authorization")).toBeNull();
+  });
+
+  it("excluir publicação e comentário: um único DELETE (o banco apaga os comentários e respostas)", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const { excluirPostagemComComentarios } = await import("../app/services/postagem.service");
+    const { excluirComentarioComRespostas } = await import("../app/services/comentario.service");
+    await excluirPostagemComComentarios(7);
+    await excluirComentarioComRespostas(9);
+    // Antes: listava e apagava comentário por comentário (403 para os de outras pessoas).
+    expect(fetchMock.mock.calls.map(([u, i]) => `${i.method} ${u}`)).toEqual(["DELETE /backend/postagem/7", "DELETE /backend/comentario/9"]);
   });
 });

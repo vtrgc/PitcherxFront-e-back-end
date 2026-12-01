@@ -1,9 +1,10 @@
 "use client";
 
+import CabecalhoPagina, { estiloCabecalho } from "../components/ui/CabecalhoPagina";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { FileSignature, Plus, Pencil, Trash2, Briefcase, ChevronRight } from "lucide-react";
+import { FileSignature, Plus, Pencil, Trash2, Briefcase, ChevronRight, Check, Loader2 } from "lucide-react";
 
 import PageShell from "../components/PageShell";
 import Paginacao from "../components/ui/Paginacao";
@@ -20,10 +21,13 @@ import { ApiError, mensagemErro } from "../lib/api";
 import { formatarDataHora } from "../lib/date";
 import { Contrato, ContratoRequest } from "../types/Contrato";
 import { Projeto } from "../types/Projeto";
-import { listarContratos, criarContrato, atualizarContrato, excluirContrato } from "../services/contrato.service";
+import { listarContratos, criarContrato, atualizarContrato, excluirContrato, aceitarContrato } from "../services/contrato.service";
+import { listarPropostas } from "../services/proposta.service";
+import { Proposta } from "../types/Proposta";
+import { ChipStatusNegociacao } from "../components/projeto/ChipsNegociacao";
 import { listarProjetos } from "../services/projeto.service";
 import { listarIdsProjetosCriados, listarIdsProjetosParte } from "../services/projetoUsuario.service";
-import { listarTermos } from "../services/termo.service";
+import { listarTermosDoContrato } from "../services/termo.service";
 
 export default function ContratosPage() {
   return (
@@ -36,10 +40,11 @@ export default function ContratosPage() {
 /**
  * Contratos — registro formal de autoria dos projetos (base do verificador antiplágio).
  *
- * O `GET /contrato` do backend devolve TODOS os contratos para qualquer conta autenticada.
- * A interface restringe a exibição: o administrador vê todos; os demais usuários veem apenas
- * contratos de projetos em que são PARTE (criador, sócio ou investidor — ver
- * `VINCULOS_PARTE_CONTRATO`). Se não for possível confirmar os vínculos, nada é exibido.
+ * O `GET /contrato` do backend já devolve só os contratos que a conta pode ver: o administrador
+ * vê todos; os demais, os dos projetos em que são parte (criador, sócio ou investidor) e os que
+ * formalizam uma proposta que enviaram. A tela mostra exatamente essa lista (antes ela filtrava
+ * de novo usando uma lista de propostas guardada só neste navegador e escondia contratos de
+ * quem tinha enviado a proposta por outro aparelho).
  * Criar/editar/excluir continua restrito ao CRIADOR do projeto (ou ao admin).
  */
 function ContratosPageContent() {
@@ -47,6 +52,7 @@ function ContratosPageContent() {
   const { notificar, confirmar } = useFeedback();
   const searchParams = useSearchParams();
   const projetoIdParam = Number(searchParams.get("projetoId")) || undefined;
+  const propostaIdParam = Number(searchParams.get("propostaId")) || undefined;
   const idUsuario = usuario?.idUsuario;
 
   const [contratos, setContratos] = useState<Contrato[]>([]);
@@ -54,6 +60,8 @@ function ContratosPageContent() {
   const [meusProjetos, setMeusProjetos] = useState<Set<number>>(new Set());
   // Projetos em que sou parte (criador, sócio ou investidor): define o que posso VER.
   const [projetosParte, setProjetosParte] = useState<Set<number>>(new Set());
+  const [propostas, setPropostas] = useState<Proposta[]>([]);
+  const [aceitando, setAceitando] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [erroCarregamento, setErroCarregamento] = useState("");
   const [mostrarForm, setMostrarForm] = useState(false);
@@ -67,14 +75,15 @@ function ContratosPageContent() {
     try {
       // Sem a lista de vínculos não há como saber o que o usuário pode ver: a falha
       // interrompe a carga (nada de "mostrar tudo" por engano).
-      const [listaContratos, listaProjetos, meus, parte] = await Promise.all([
+      const [listaContratos, listaProjetos, meus, parte, listaPropostas] = await Promise.all([
         listarContratos(),
         listarProjetos().catch(() => [] as Projeto[]),
         isAdmin ? Promise.resolve(new Set<number>()) : listarIdsProjetosCriados(idUsuario),
         isAdmin ? Promise.resolve(new Set<number>()) : listarIdsProjetosParte(idUsuario),
+        listarPropostas().catch(() => [] as Proposta[]),
       ]);
-      const visiveisParaMim = (listaContratos ?? []).filter((c) => isAdmin || parte.has(c.projetoId));
-      setContratos(visiveisParaMim.sort((a, b) => b.idContrato - a.idContrato));
+      setPropostas(listaPropostas ?? []);
+      setContratos([...(listaContratos ?? [])].sort((a, b) => b.idContrato - a.idContrato));
       setProjetos(listaProjetos ?? []);
       setMeusProjetos(meus);
       setProjetosParte(parte);
@@ -94,16 +103,15 @@ function ContratosPageContent() {
   }, [isAuthenticated, carregar]);
 
   const podeGerenciar = useCallback(
-    (projetoId: number) => isAdmin || (!!usuario?.roles?.includes("USUARIO") && meusProjetos.has(projetoId)),
-    [isAdmin, meusProjetos, usuario?.roles]
+    (projetoId: number) => isAdmin || meusProjetos.has(projetoId),
+    [isAdmin, meusProjetos]
   );
   const projetosDisponiveis = useMemo(
     () => (isAdmin ? projetos : projetos.filter((p) => meusProjetos.has(p.idProjeto))),
     [isAdmin, projetos, meusProjetos]
   );
-  // POST/PUT/DELETE /contrato aceitam ADMIN e USUARIO (o backend cita "EMPRESARIO", role
-  // inexistente): uma conta somente EMPRESA receberia 403, então não oferecemos a ação.
-  const contaPodeGerenciar = isAdmin || !!usuario?.roles?.includes("USUARIO");
+  // POST/PUT/DELETE /contrato: criador do projeto (USUARIO ou EMPRESA) ou ADMIN.
+  const contaPodeGerenciar = isAdmin || !!usuario?.roles?.some((r) => r === "USUARIO" || r === "EMPRESA");
   const podeCriar = contaPodeGerenciar && (isAdmin || projetosDisponiveis.length > 0);
 
   // Chegando de "Novo contrato" na página do projeto: abre o formulário uma única vez.
@@ -140,11 +148,35 @@ function ContratosPageContent() {
     await carregar();
   }
 
+  // PUT /contrato/{id}/aceitar: só o autor da proposta formalizada (ou o admin).
+  const autorDaProposta = useMemo(() => new Map(propostas.map((p) => [p.idProposta, p.usuarioId ?? p.autor?.id ?? null])), [propostas]);
+  const podeAceitar = (c: Contrato) =>
+    c.statusContrato === "PENDENTE" &&
+    (isAdmin || (c.propostaId != null && idUsuario != null && autorDaProposta.get(c.propostaId) === idUsuario));
+
+  async function aceitar(contrato: Contrato) {
+    const ok = await confirmar(
+      `Aceitar o contrato "${contrato.tituloContrato}"? O valor da proposta vinculada será somado ao arrecadado do projeto.`,
+      { titulo: "Aceitar contrato", confirmarLabel: "Aceitar" }
+    );
+    if (!ok) return;
+    setAceitando(contrato.idContrato);
+    try {
+      const atualizado = await aceitarContrato(contrato.idContrato);
+      setContratos((l) => l.map((c) => (c.idContrato === contrato.idContrato ? { ...c, ...atualizado } : c)));
+      notificar("Contrato aceito.", "sucesso");
+    } catch (error) {
+      notificar(mensagemErro(error, "Não foi possível aceitar o contrato."));
+    } finally {
+      setAceitando(null);
+    }
+  }
+
   async function excluir(contrato: Contrato) {
     // termo.id_contrato não tem cascade: com termos vinculados o servidor recusa (erro 500).
     let termosDoContrato = 0;
     try {
-      termosDoContrato = ((await listarTermos()) ?? []).filter((t) => t.contratoId === contrato.idContrato).length;
+      termosDoContrato = ((await listarTermosDoContrato(contrato.idContrato)) ?? []).length;
     } catch (error) {
       notificar(mensagemErro(error, "Não foi possível verificar os termos deste contrato. Tente novamente."));
       return;
@@ -175,32 +207,33 @@ function ContratosPageContent() {
 
   return (
     <PageShell>
-      <div className="pb-5 mb-1 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className={cls.eyebrow}>Formalize</p>
-          <h1 className={cls.h1}>Contratos</h1>
-          <p className={`${cls.texto} mt-1.5 max-w-md`}>
-            {isAdmin
-              ? "Todos os contratos da plataforma."
-              : "Registro de autoria dos seus projetos (verificador antiplágio). Você vê apenas contratos de projetos em que é criador, sócio ou investidor."}
-          </p>
-        </div>
-
-        {podeCriar && !loading && (
-          <button
-            type="button"
-            onClick={() => {
-              setEditando(null);
-              setMostrarForm((v) => !v);
-            }}
-            aria-expanded={mostrarForm && !editando}
-            className={`${cls.btnPrimario} !text-[13px]`}
-          >
-            <Plus size={15} aria-hidden="true" />
-            Novo contrato
-          </button>
-        )}
-      </div>
+      <CabecalhoPagina
+        icone={FileSignature}
+        rotulo="Formalize"
+        titulo="Contratos"
+        descricao={
+          isAdmin
+            ? "Todos os contratos da plataforma."
+            : "Contratos que formalizam propostas e registram a autoria dos projetos. Você vê os contratos dos projetos em que é parte e daqueles para os quais enviou proposta."
+        }
+        acoes={
+          podeCriar &&
+          !loading && (
+            <button
+              type="button"
+              onClick={() => {
+                setEditando(null);
+                setMostrarForm((v) => !v);
+              }}
+              aria-expanded={mostrarForm && !editando}
+              className={estiloCabecalho.botao}
+            >
+              <Plus size={15} aria-hidden="true" />
+              Novo contrato
+            </button>
+          )
+        }
+      />
 
       {mostrarForm && (
         <section className={cls.composer} aria-labelledby="titulo-form-contrato">
@@ -212,6 +245,8 @@ function ContratosPageContent() {
             contrato={editando}
             projetos={projetosDisponiveis}
             projetoInicial={projetoIdParam && podeGerenciar(projetoIdParam) ? projetoIdParam : ""}
+            propostas={propostas}
+            propostaInicial={propostaIdParam ?? ""}
             onEnviar={salvar}
             onCancelar={() => {
               setMostrarForm(false);
@@ -249,13 +284,19 @@ function ContratosPageContent() {
         <>
         <div className="grid gap-5 md:grid-cols-2">
           {paginacao.itens.map((contrato) => {
+            // Contrato aceito não é mais alterado (regra do backend); excluir continua possível.
             const gerenciavel = podeGerenciar(contrato.projetoId);
+            const editavel = gerenciavel && contrato.statusContrato !== "ACEITE";
             return (
               <article key={contrato.idContrato} className={`${cls.card} flex flex-col p-5`}>
                 <div className="flex items-center justify-between gap-2">
-                  <span className={contrato.active ? cls.chipAtivo : cls.chipInativo}>{contrato.active ? "Ativo" : "Inativo"}</span>
+                  <span className="flex flex-wrap gap-1.5">
+                    {contrato.statusContrato && <ChipStatusNegociacao status={contrato.statusContrato} />}
+                    <span className={contrato.active ? cls.chipAtivo : cls.chipInativo}>{contrato.active ? "Ativo" : "Inativo"}</span>
+                  </span>
                   {gerenciavel && (
                     <div className="flex items-center gap-1">
+                      {editavel && (
                       <button
                         type="button"
                         onClick={() => {
@@ -268,6 +309,7 @@ function ContratosPageContent() {
                       >
                         <Pencil size={15} />
                       </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => excluir(contrato)}
@@ -283,7 +325,7 @@ function ContratosPageContent() {
                 <h3 className="font-display mt-3 text-[15.5px] font-bold text-ink-900 break-words">{contrato.tituloContrato}</h3>
                 <p className={`${cls.texto} mt-1.5 line-clamp-3 break-words`}>{contrato.descricaoContrato}</p>
                 <p className="text-[0.8125rem] text-ink-500 mt-3">
-                  {formatarDataHora(contrato.dataInicioContrato)} — {formatarDataHora(contrato.dataFimContrato)}
+                  {formatarDataHora(contrato.dataInicioContrato)} até {formatarDataHora(contrato.dataFimContrato)}
                 </p>
 
                 <Link
@@ -293,6 +335,18 @@ function ContratosPageContent() {
                   <Briefcase size={15} aria-hidden="true" />
                   {projetoMap.get(contrato.projetoId) || `Projeto #${contrato.projetoId}`}
                 </Link>
+
+                {podeAceitar(contrato) && (
+                  <button
+                    type="button"
+                    onClick={() => aceitar(contrato)}
+                    disabled={aceitando !== null}
+                    className={`${cls.btnPrimario} mt-4 self-start !text-[13px]`}
+                  >
+                    {aceitando === contrato.idContrato ? <Loader2 size={15} className="animate-spin" aria-hidden="true" /> : <Check size={15} aria-hidden="true" />}
+                    Aceitar contrato
+                  </button>
+                )}
 
                 <div className="mt-auto pt-4">
                   <Link

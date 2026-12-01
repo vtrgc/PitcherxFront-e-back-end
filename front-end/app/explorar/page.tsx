@@ -1,10 +1,12 @@
 "use client";
 
+import CabecalhoPagina from "../components/ui/CabecalhoPagina";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Users, Briefcase, Building2 } from "lucide-react";
+import { Users, Briefcase, Building2, Compass } from "lucide-react";
 
 import PageShell from "../components/PageShell";
+import Recomendacoes from "../components/projeto/Recomendacoes";
 import SearchBar from "../components/SearchBar";
 import EmptyState from "../components/EmptyState";
 import { CardGridSkeleton } from "../components/Skeleton";
@@ -19,6 +21,7 @@ import BotaoConexao from "../components/conexao/BotaoConexao";
 import ImagemRemota from "../components/ImagemRemota";
 import ResumoFinanceiroMini from "../components/projeto/ResumoFinanceiroMini";
 import { mensagemErro } from "../lib/api";
+import { nomeAreaAtuacao } from "../lib/perfil";
 import { PerfilUsuario } from "../types/PerfilUsuario";
 import { Projeto } from "../types/Projeto";
 import { TipoProjeto } from "../types/TipoProjeto";
@@ -49,7 +52,7 @@ function CartaoPessoa({ perfil, conexoes, eu }: { perfil: PerfilUsuario; conexoe
           {perfil.usuario.nomeUsuario}
         </h2>
         <p className="text-[0.75rem] text-ink-400 truncate">{perfil.usuario.emailUsuario}</p>
-        {perfil.especialidade && <span className={`${cls.chip} mt-2`}>{perfil.especialidade.nomeEspecialidade}</span>}
+        {nomeAreaAtuacao(perfil) && <span className={`${cls.chip} mt-2`}>{nomeAreaAtuacao(perfil)}</span>}
       </Link>
       {conexoes && id !== eu && !conexoes.carregando && !conexoes.erro && (
         <div className="mt-3">
@@ -84,7 +87,7 @@ function CartaoEmpresa({ empresa, conexoes, eu }: { empresa: Empresa; conexoes: 
           </span>
         </span>
       </Link>
-      {empresa.perfil?.especialidade && <p className="mt-3 truncate text-[13px] text-ink-600">{empresa.perfil.especialidade.nomeEspecialidade}</p>}
+      {nomeAreaAtuacao(empresa.perfil) && <p className="mt-3 truncate text-[13px] text-ink-600">{nomeAreaAtuacao(empresa.perfil)}</p>}
       <p className="mt-1 text-[12.5px] text-ink-500">
         {contadores.seguidores === null ? (contadores.erro ? "Seguidores indisponíveis" : "Carregando seguidores...") : `${contadores.seguidores.toLocaleString("pt-BR")} seguidor${contadores.seguidores === 1 ? "" : "es"}`}
       </p>
@@ -155,7 +158,9 @@ export default function Explorar() {
 
   const especialidades = useMemo(
     () =>
-      Array.from(new Set(perfis.map((p) => p.especialidade?.nomeEspecialidade).filter((n): n is string => !!n))).sort(),
+      Array.from(new Set(perfis.map((p) => nomeAreaAtuacao(p)).filter((n): n is string => !!n))).sort((a, b) =>
+        a.localeCompare(b, "pt-BR")
+      ),
     [perfis]
   );
   const tipoMap = useMemo(() => new Map(tipos.map((t) => [t.idTipoProjeto, t.nomeTipoProjeto])), [tipos]);
@@ -166,9 +171,9 @@ export default function Explorar() {
     () =>
       perfis.filter(
         (p) =>
-          (!filtroEspecialidade || p.especialidade?.nomeEspecialidade === filtroEspecialidade) &&
+          (!filtroEspecialidade || nomeAreaAtuacao(p) === filtroEspecialidade) &&
           (!termo ||
-            `${p.usuario.nomeUsuario} ${p.usuario.emailUsuario} ${p.especialidade?.nomeEspecialidade ?? ""}`
+            `${p.usuario.nomeUsuario} ${p.usuario.emailUsuario} ${nomeAreaAtuacao(p) ?? ""}`
               .toLowerCase()
               .includes(termo))
       ),
@@ -189,7 +194,7 @@ export default function Explorar() {
     () =>
       empresas.filter(
         (e) =>
-          !termo || `${e.nome} ${e.email} ${e.perfil?.especialidade?.nomeEspecialidade ?? ""}`.toLowerCase().includes(termo)
+          !termo || `${e.nome} ${e.email} ${nomeAreaAtuacao(e.perfil) ?? ""}`.toLowerCase().includes(termo)
       ),
     [empresas, termo]
   );
@@ -198,10 +203,12 @@ export default function Explorar() {
 
   return (
     <PageShell>
-      <div className="pb-5 mb-1">
-        <p className={cls.eyebrow}>Descubra</p>
-        <h1 className={cls.h1}>Pessoas e projetos em destaque</h1>
-      </div>
+      <CabecalhoPagina
+        icone={Compass}
+        rotulo="Descubra"
+        titulo="Pessoas e projetos em destaque"
+        descricao="Encontre profissionais, empresas e projetos para se conectar."
+      />
 
       <SearchBar
         value={busca}
@@ -269,6 +276,8 @@ export default function Explorar() {
           )}
         </div>
       </div>
+
+      {aba === "projetos" && <Recomendacoes />}
 
       {erros.length > 0 && (
         <Alerta titulo="Alguns dados não puderam ser carregados" onTentarNovamente={carregar}>
@@ -345,7 +354,7 @@ export default function Explorar() {
                   {projeto.descricaoProjeto}
                 </p>
                 <p className="text-[0.75rem] text-ink-400 mt-2">
-                  {tipoMap.get(projeto.tipoProjetoId) ?? "Projeto"} · {projeto.dataInicioProjeto} — {projeto.dataFimProjeto}
+                  {tipoMap.get(projeto.tipoProjetoId) ?? "Projeto"} · {projeto.dataInicioProjeto} até {projeto.dataFimProjeto}
                 </p>
                 <ResumoFinanceiroMini ficha={projeto.ficha} className="mt-2 max-w-md" />
               </div>

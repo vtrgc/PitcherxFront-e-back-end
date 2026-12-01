@@ -8,7 +8,7 @@ import CrudAdmin from "../../components/admin/CrudAdmin";
 import { cls } from "../../components/ui/estilos";
 import { Especialidade, PerfilUsuario } from "../../types/PerfilUsuario";
 import { excluirPerfilUsuario, listarEspecialidades, listarPerfisUsuario } from "../../services/perfilUsuario.service";
-import { linkedinDoPerfil } from "../../lib/perfil";
+import { linkedinDoPerfil, nomeAreaAtuacao } from "../../lib/perfil";
 import { formatarDocumento } from "../../lib/validacao";
 import { tipoDocumento } from "../../lib/verificacao";
 
@@ -44,7 +44,7 @@ export default function AdminPerfisPage() {
       rotuloPlural="perfis"
       listar={listarPerfisUsuario}
       idDe={(p) => p.idPerfilUsuario}
-      textoBusca={(p) => [p.usuario?.nomeUsuario, p.usuario?.emailUsuario, p.especialidade?.nomeEspecialidade, linkedinDoPerfil(p), p.identificador]}
+      textoBusca={(p) => [p.usuario?.nomeUsuario, p.usuario?.emailUsuario, p.especialidade?.nomeEspecialidade, p.areaAtuacaoOutra, linkedinDoPerfil(p), p.identificador]}
       placeholderBusca="Buscar por nome, e-mail, especialidade ou documento"
       filtros={
         <>
@@ -77,7 +77,13 @@ export default function AdminPerfisPage() {
           <>
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="font-display text-[14.5px] font-semibold text-ink-900 break-words">{p.usuario.nomeUsuario}</h3>
-              {p.especialidade?.nomeEspecialidade && <span className={cls.chip}>{p.especialidade.nomeEspecialidade}</span>}
+              {nomeAreaAtuacao(p) && (
+                // Em "Outros", o admin vê a área escrita e de onde ela veio.
+                <span className={cls.chip} title={p.areaAtuacaoOutra ? "Área escrita pela pessoa (Outros)" : undefined}>
+                  {nomeAreaAtuacao(p)}
+                  {p.areaAtuacaoOutra && <span className="font-normal opacity-70"> · Outros</span>}
+                </span>
+              )}
               {p.usuario.active === false && <span className={cls.chipInativo}>Conta inativa</span>}
             </div>
             <p className="mt-0.5 text-[0.8125rem] text-ink-500 break-all">{p.usuario.emailUsuario}</p>

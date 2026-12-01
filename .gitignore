@@ -1,0 +1,10 @@
+# Regras gerais do repositório. Cada parte tem também o seu próprio .gitignore
+# (front-end/.gitignore: node_modules, .next...; back-end/.gitignore: target, uploads...).
+
+# Saída de compilação da IDE no back-end (arquivos .class e cópias do código)
+back-end/bin/
+
+# Arquivos do sistema operacional
+.DS_Store
+Thumbs.db
+desktop.ini

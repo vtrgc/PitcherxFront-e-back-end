@@ -51,7 +51,6 @@ export function TituloAnimado({
  */
 export default function TextoCena({
   cena,
-  rotulo,
   titulo,
   apoio,
   nivel = 2,
@@ -59,6 +58,7 @@ export default function TextoCena({
   children,
 }: {
   cena: string;
+  /** Mantido nos textos das cenas, mas não é mais exibido acima do título. */
   rotulo?: string;
   titulo: string;
   apoio?: string;
@@ -69,12 +69,6 @@ export default function TextoCena({
   return (
     <div data-texto={cena} className={`hx-texto hx-texto--${posicao}`}>
       <div className="hx-texto-caixa">
-        {rotulo && (
-          <p data-hx="rotulo" className="hx-rotulo">
-            <span aria-hidden="true" className="hx-rotulo-traco" />
-            {rotulo}
-          </p>
-        )}
         <TituloAnimado texto={titulo} nivel={nivel} />
         {apoio && (
           <p data-hx="apoio" className="hx-apoio">

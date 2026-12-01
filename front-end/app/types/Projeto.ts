@@ -1,5 +1,7 @@
+import { TermoVinculoRequest } from "./TermoVinculo";
 
 import type { FichaProjeto } from "../lib/fichaProjeto";
+import type { RiscoProjeto } from "./RiscoProjeto";
 
 export interface ProjetoRequest {
   nomeProjeto: string;
@@ -12,7 +14,15 @@ export interface ProjetoRequest {
   /** Obrigatório (@NotNull) no ProjetoRequestDTO. */
   metaFinanceira: number;
   valorArrecadado?: number | null;
-  riscoProjeto?: string | null;
+  /** Obrigatório (@NotNull). */
+  investimentoMinimo: number;
+  /** Percentual inteiro (Integer, @NotNull). */
+  participacaoOferecida: number;
+  usoRecursos?: string | null;
+  /** IDs do catálogo GET /risco-projeto (@NotNull: envie [] quando não houver riscos). */
+  riscoProjetoIds: number[];
+  /** Termos de vínculo cadastrados junto com o projeto (só na criação; a edição ignora). */
+  termosVinculo?: TermoVinculoRequest[];
 }
 
 export interface Projeto {
@@ -27,9 +37,15 @@ export interface Projeto {
   urlImagemProjeto: string | null;
   /** Galeria (PUT/DELETE /projeto/{id}/imagens, até 10). */
   imagens?: string[] | null;
+  urlVideoProjeto?: string | null;
+  /** Vídeos (PUT/DELETE /projeto/{id}/videos). */
+  videos?: string[] | null;
   metaFinanceira?: number | null;
   valorArrecadado?: number | null;
-  riscoProjeto?: string | null;
+  investimentoMinimo?: number | null;
+  participacaoOferecida?: number | null;
+  usoRecursos?: string | null;
+  riscos?: RiscoProjeto[] | null;
   /**
    * Preenchido no front (projeto.service): ficha financeira lida do fim da descrição.
    * Quando presente, `descricaoProjeto` já vem só com o texto visível.

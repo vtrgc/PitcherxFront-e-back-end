@@ -19,7 +19,7 @@ export default function StatusCep({ estado, id, onRepetir }: { estado: EstadoCep
           <CheckCircle2 size={13} className="text-emerald-600" aria-hidden="true" />
           <span className="text-ink-600">
             Endereço encontrado
-            {estado.endereco.cidade ? ` — ${estado.endereco.cidade}${estado.endereco.uf ? `/${estado.endereco.uf}` : ""}` : ""}. Confira e
+            {estado.endereco.cidade ? `, ${estado.endereco.cidade}${estado.endereco.uf ? `/${estado.endereco.uf}` : ""}` : ""}. Confira e
             complete os campos.
           </span>
         </>

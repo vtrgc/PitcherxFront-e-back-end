@@ -9,7 +9,9 @@ public record EnderecoResponseDTO(
 		String logradouro,
 		String complemento,
 		Integer numeroCasa,
-		Long usuarioId
+		Long usuarioId,
+		// Pública (aparece no perfil como "Cidade, UF"); null nos endereços salvos antes dela.
+		String cidade
 		) {
 
 }

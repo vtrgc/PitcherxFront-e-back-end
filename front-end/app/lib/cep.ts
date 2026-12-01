@@ -5,8 +5,8 @@
  * erro 5xx), tenta a BrasilAPI (https://brasilapi.com.br). As duas são públicas, gratuitas e
  * aceitam chamadas do navegador (CORS liberado).
  *
- * O endereço salvo no backend tem cep, uf, bairro, logradouro, complemento e número; a cidade
- * não existe no `EnderecoRequestDTO`, então ela só é exibida no formulário, nunca enviada.
+ * O endereço salvo no backend tem cep, uf, cidade, bairro, logradouro, complemento e número;
+ * a cidade vinda da consulta preenche o formulário e é salva (migration V51).
  */
 
 import { somenteDigitos } from "./validacao";

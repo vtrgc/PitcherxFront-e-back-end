@@ -2,18 +2,19 @@
 
 import { useCallback, useEffect, useRef } from "react";
 import { useConsultaCep } from "../../hook/useConsultaCep";
-import { EnderecoCep, formatarCep } from "../../lib/cep";
-import { CamposEnderecoValor, ErrosEndereco, TEXTO_ENDERECO_MAX } from "../../lib/perfil";
+import { EnderecoCep, cepValido, consultarCep, formatarCep } from "../../lib/cep";
+import { CIDADE_MAX, CamposEnderecoValor, ErrosEndereco, TEXTO_ENDERECO_MAX } from "../../lib/perfil";
+import { somenteDigitos } from "../../lib/validacao";
 import { UFS } from "../../types/Endereco";
 import { cls } from "../ui/estilos";
 import StatusCep from "./StatusCep";
 
 /**
  * Campos controlados do endereço (EnderecoRequestDTO). Todos são obrigatórios na API;
- * no perfil público aparece apenas o estado.
+ * no perfil público aparecem só a cidade e o estado.
  *
- * Ao completar o CEP, o endereço é consultado (lib/cep) e logradouro, bairro e estado são
- * preenchidos; o usuário pode alterá-los. A cidade é só exibida (o backend não a guarda).
+ * Ao completar o CEP, o endereço é consultado (lib/cep) e cidade, logradouro, bairro e estado
+ * são preenchidos; o usuário pode alterá-los.
  */
 export default function CamposEndereco({
   valor,
@@ -44,13 +45,29 @@ export default function CamposEndereco({
     const atual = valorRef.current;
     onChangeRef.current({
       ...atual,
+      cidade: e.cidade || atual.cidade,
       logradouro: e.logradouro || atual.logradouro,
       bairro: e.bairro || atual.bairro,
       uf: e.uf || atual.uf,
     });
   }, []);
   const cep = useConsultaCep(preencher);
-  const cidade = cep.estado.status === "encontrado" ? cep.estado.endereco.cidade : "";
+
+  // Endereço salvo antes de a cidade existir: descobre a cidade pelo CEP ao abrir. Preenche só
+  // a cidade (e o estado, se faltar) — o resto do que a pessoa salvou continua como está.
+  useEffect(() => {
+    const inicial = valorRef.current;
+    if (inicial.cidade.trim() || !cepValido(inicial.cep)) return;
+    const controller = new AbortController();
+    consultarCep(somenteDigitos(inicial.cep), controller.signal)
+      .then((e) => {
+        const atual = valorRef.current;
+        if (!e.cidade || atual.cidade.trim() || somenteDigitos(atual.cep) !== somenteDigitos(inicial.cep)) return;
+        onChangeRef.current({ ...atual, cidade: e.cidade, uf: atual.uf || e.uf });
+      })
+      .catch(() => undefined); // sem consulta, a pessoa digita a cidade
+    return () => controller.abort();
+  }, []);
 
   const campo = (
     chave: keyof CamposEnderecoValor,
@@ -137,17 +154,7 @@ export default function CamposEndereco({
           </p>
         )}
       </div>
-      {cidade ? (
-        <div className="sm:col-span-2">
-          <label htmlFor={id("cidade")} className={cls.label}>
-            Cidade
-          </label>
-          <input id={id("cidade")} value={cidade} readOnly aria-describedby={id("cidade-dica")} className={`${cls.input} !bg-ink-25 text-ink-500`} />
-          <p id={id("cidade-dica")} className="mt-1 text-[12px] text-ink-400">
-            Identificada pelo CEP.
-          </p>
-        </div>
-      ) : null}
+      {campo("cidade", "Cidade", { maxLength: CIDADE_MAX, autoComplete: "address-level2", placeholder: "Preenchida pelo CEP" }, "sm:col-span-2")}
       {campo("bairro", "Bairro", { maxLength: TEXTO_ENDERECO_MAX }, "sm:col-span-2")}
       {campo("logradouro", "Logradouro", { maxLength: TEXTO_ENDERECO_MAX, autoComplete: "address-line1" }, "sm:col-span-4")}
       {campo(
@@ -160,7 +167,7 @@ export default function CamposEndereco({
         "complemento",
         "Complemento",
         { maxLength: 120, autoComplete: "address-line2", placeholder: "Ex.: casa, apto 12" },
-        cidade ? "sm:col-span-4" : "sm:col-span-6"
+        "sm:col-span-4"
       )}
     </div>
   );

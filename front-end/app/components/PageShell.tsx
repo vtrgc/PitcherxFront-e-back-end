@@ -16,10 +16,16 @@ export default function PageShell({
   children,
   rightRail,
   area = "autenticado",
+  telaCheia = false,
 }: {
   children: ReactNode;
   rightRail?: ReactNode;
   area?: AreaPagina;
+  /**
+   * A página ocupa toda a área ao lado do menu, sem espaçamento em volta e sem a coluna
+   * lateral (ex.: Mensagens). Implica `rightRail={null}`.
+   */
+  telaCheia?: boolean;
 }) {
   const { pronto, isAdmin } = useRequireAuth(area);
 
@@ -27,9 +33,9 @@ export default function PageShell({
     return <CarregandoSessao />;
   }
 
-  const coluna = rightRail !== undefined ? rightRail : isAdmin ? null : <PerfilCard />;
+  const coluna = telaCheia ? null : rightRail !== undefined ? rightRail : isAdmin ? null : <PerfilCard />;
   // rightRail={null} explícito: a página usa a largura toda (sem reservar a coluna lateral).
-  const larguraTotal = rightRail === null;
+  const larguraTotal = telaCheia || rightRail === null;
 
   return (
     <div className="min-h-screen w-full bg-transparent pb-24 lg:pb-0">
@@ -40,7 +46,7 @@ export default function PageShell({
         Pular para o conteúdo
       </a>
       <div className="flex w-full">
-        <div className="shadow-stage hidden lg:sticky lg:top-0 lg:block lg:h-screen lg:shrink-0">
+        <div className="shadow-stage hidden lg:sticky lg:top-0 lg:z-40 lg:block lg:h-screen lg:shrink-0">
           <Sidebar />
         </div>
 
@@ -51,7 +57,10 @@ export default function PageShell({
               : "flex min-w-0 flex-1 xl:grid xl:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_360px]"
           }
         >
-          <main id="conteudo" className="min-w-0 flex-1 space-y-6 px-4 py-8 sm:px-8 lg:px-10 xl:px-12">
+          <main
+            id="conteudo"
+            className={telaCheia ? "min-w-0 flex-1" : "min-w-0 flex-1 space-y-6 px-4 py-8 sm:px-8 lg:px-10 xl:px-12"}
+          >
             {children}
           </main>
 

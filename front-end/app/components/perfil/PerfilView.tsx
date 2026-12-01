@@ -27,9 +27,17 @@ import {
   UserPlus,
   Building2,
   Vote,
+  Award,
+  Flag,
+  Film,
+  MessageCircle,
   type LucideIcon,
 } from "lucide-react";
 import BotaoConexao from "../conexao/BotaoConexao";
+import ModalDenuncia from "../denuncia/ModalDenuncia";
+import GaleriaVideos from "../GaleriaVideos";
+import { useDenuncia } from "../../hook/useDenuncia";
+import { rotuloNivel } from "../../services/nivelConta.service";
 import { useContadoresConexao, useRelacaoConexao } from "../../hook/useConexao";
 import { ACCEPT_FOTO, validarArquivoFoto } from "../../lib/imagemPerfil";
 import { atualizarBanner, removerBanner } from "../../services/perfilUsuario.service";
@@ -47,7 +55,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useUsuario } from "../../hook/useUsuario";
 import { useDadosPerfil } from "../../hook/useDadosPerfil";
 import { mensagemErro } from "../../lib/api";
-import { completudePerfil, formatarPercentual, linkedinDoPerfil, localizacaoPublica } from "../../lib/perfil";
+import { completudePerfil, formatarPercentual, linkedinDoPerfil, localizacaoPublica, nomeAreaAtuacao } from "../../lib/perfil";
 import { detalharPostagens, listarPostagens } from "../../services/postagem.service";
 import { listarPorUsuario } from "../../services/projetoUsuario.service";
 import { listarProjetos } from "../../services/projeto.service";
@@ -55,7 +63,7 @@ import { obterRolePrincipal, ROLE_LABEL } from "../../services/usuario.service";
 import { ehEmpresa, projetosApoiadosPor } from "../../services/empresa.service";
 import { Post } from "../../types/Post";
 import { Projeto } from "../../types/Projeto";
-import { ProjetoUsuario, rotuloVinculo } from "../../types/ProjetoUsuario";
+import { ProjetoUsuario, TIPO_VINCULO_ID, rotuloVinculo } from "../../types/ProjetoUsuario";
 
 type Aba = "publicacoes" | "projetos" | "apoiados";
 type Estado<T> = { dados: T; carregando: boolean; erro: string };
@@ -81,6 +89,8 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
 
   const { usuario, loading, indisponivel, recarregar: recarregarUsuario } = useUsuario(id);
   const dados = useDadosPerfil(id);
+  const denunciaPerfil = useDenuncia("PERFIL", id);
+  const podeDenunciarPerfil = !proprio && denunciaPerfil.podeDenunciar && !denunciaPerfil.denunciado;
 
   // Conexões: contadores públicos e, no perfil de outra pessoa, a relação comigo.
   const contadores = useContadoresConexao(id);
@@ -176,7 +186,8 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
       setTodosProjetos(lista ?? []);
       const porId = new Map((lista ?? []).map((p) => [p.idProjeto, p]));
       const agrupados = new Map<number, ProjetoDoPerfil>();
-      for (const v of (vinculos ?? []) as ProjetoUsuario[]) {
+      // Visualizador só aceitou os termos para acompanhar o projeto: não entra no portfólio.
+      for (const v of ((vinculos ?? []) as ProjetoUsuario[]).filter((x) => x.tipoVinculoId !== TIPO_VINCULO_ID.VISUALIZADOR)) {
         const item = agrupados.get(v.projetoId) ?? { projetoId: v.projetoId, projeto: porId.get(v.projetoId) ?? null, vinculos: [] };
         const rotulo = rotuloVinculo(v.nomeTipoVinculo);
         if (!item.vinculos.includes(rotulo)) item.vinculos.push(rotulo);
@@ -222,7 +233,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
   const localizacao = localizacaoPublica(dados.endereco);
   const rolePrincipal = obterRolePrincipal(usuario?.roles?.length ? usuario.roles : proprio ? logado?.roles : []);
   const ehAdminPerfil = rolePrincipal === "ADMIN";
-  const titulo = perfil?.especialidade?.nomeEspecialidade ?? null;
+  const titulo = nomeAreaAtuacao(perfil);
 
   const completude = useMemo(
     () =>
@@ -275,6 +286,8 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
   }
 
   const totalProjetos = projetos.dados.length;
+  // Mensagens só com conexão aceita em qualquer sentido (o backend confere de novo em todo envio).
+  const conectados = !conexao.carregando && !conexao.erro && (conexao.relacao.euSigo || conexao.relacao.meSegue);
   const acoes = (
     <>
       {proprio && !logadoAdmin && (
@@ -297,6 +310,11 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
           onCancelar={() => acaoConexao(conexao.cancelarSolicitacao)}
         />
       )}
+      {outro && conectados && (
+        <Link href={`/mensagens?com=${id}`} className={cls.btnContorno}>
+          <MessageCircle size={16} aria-hidden="true" /> Enviar mensagem
+        </Link>
+      )}
       {!proprio && linkedin && (
         <a href={linkedin} target="_blank" rel="noopener noreferrer" className={outro ? cls.btnContorno : cls.btnPrimario}>
           <Link2 size={16} aria-hidden="true" /> LinkedIn
@@ -306,11 +324,17 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
       <button type="button" onClick={compartilhar} className={cls.btnContorno}>
         <Share2 size={16} aria-hidden="true" /> Compartilhar
       </button>
+      {podeDenunciarPerfil && (
+        <button type="button" onClick={denunciaPerfil.abrir} className={cls.btnIconePerigo} aria-label="Denunciar perfil" title="Denunciar perfil">
+          <Flag size={16} />
+        </button>
+      )}
     </>
   );
 
   return (
-    <div className="mx-auto w-full max-w-[1080px] space-y-6">
+    <div className="w-full space-y-6">
+      <ModalDenuncia tipo="PERFIL" conteudoId={id} aberto={denunciaPerfil.modalAberto} onFechar={denunciaPerfil.fechar} />
       {mostrarVoltar && (
         <button
           type="button"
@@ -459,7 +483,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-brand-100 bg-brand-50/60 px-4 py-3">
               <p className="flex items-center gap-2 text-[13.5px] font-medium text-ink-800">
                 <UserPlus size={16} className="text-brand-700" aria-hidden="true" />
-                {usuario.nomeUsuario} quer se conectar com você.
+                {usuario.nomeUsuario} quer se conectar com você.{!conectados && " Aceite para poder trocar mensagens."}
               </p>
               <BotaoConexao
                 compacto
@@ -470,6 +494,12 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
                 onRecusar={() => acaoConexao(conexao.recusar)}
               />
             </div>
+          )}
+          {outro && !conexao.carregando && !conectados && conexao.relacao.solicitacaoEnviada && (
+            <p className="mt-4 flex items-center gap-2 rounded-xl border border-ink-100 bg-ink-25 px-4 py-3 text-[13px] text-ink-600">
+              <MessageCircle size={15} className="shrink-0 text-ink-400" aria-hidden="true" />
+              As mensagens ficam disponíveis quando {usuario.nomeUsuario} aceitar a sua solicitação de conexão.
+            </p>
           )}
           {outro && conexao.erro && (
             <Alerta className="mt-4" onTentarNovamente={conexao.recarregar}>
@@ -500,7 +530,9 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
             />
           </dl>
 
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:hidden [&>*]:w-full [&>*:only-child]:col-span-2">{acoes}</div>
+          {/* No celular cada célula tem ~140px: textos longos ("Compartilhar", "Enviar mensagem")
+              quebram a linha em vez de espremer o ícone. */}
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:hidden [&>*]:w-full [&>*]:min-w-0 [&>*]:!px-3 [&>*]:!whitespace-normal [&>*]:!leading-tight [&>*]:text-center [&_svg]:shrink-0 [&>*:only-child]:col-span-2">{acoes}</div>
         </div>
       </section>
 
@@ -558,7 +590,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
       )}
 
       {/* ---------------------------------------------------- corpo em 2 colunas */}
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px] 2xl:grid-cols-[minmax(0,1fr)_380px]">
         <aside className="space-y-6 lg:order-2" aria-label="Sobre">
           <section className={`${cls.card} p-5`} aria-labelledby="sobre-titulo">
             <h2 id="sobre-titulo" className="font-display text-[16px] font-bold text-ink-900">
@@ -575,6 +607,10 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
                 {dados.erro}
               </Alerta>
             ) : (
+              <>
+              {perfil?.biografia?.trim() && (
+                <p className="mt-3 whitespace-pre-line break-words text-[14px] leading-6 text-ink-700">{perfil.biografia.trim()}</p>
+              )}
               <dl className="mt-4 space-y-4 text-[14px]">
                 <ItemSobre icone={Briefcase} rotulo="Área de atuação">
                   {titulo ?? <Vazio proprio={proprio && !logadoAdmin} texto="Não informada" />}
@@ -594,6 +630,13 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
                     <Vazio proprio={proprio && !logadoAdmin} texto="Não informado" />
                   )}
                 </ItemSobre>
+                {usuario.nivelConta && (
+                  <ItemSobre icone={Award} rotulo="Nível da conta">
+                    <span className={cls.chip} title={usuario.nivelConta.descricao ?? undefined}>
+                      {rotuloNivel(usuario.nivelConta.nome)}
+                    </span>
+                  </ItemSobre>
+                )}
                 <ItemSobre icone={Mail} rotulo="E-mail">
                   <span className="break-all">{usuario.emailUsuario}</span>
                 </ItemSobre>
@@ -603,6 +646,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
                   </ItemSobre>
                 )}
               </dl>
+              </>
             )}
 
             {!dados.carregando && !dados.erro && !perfil && !proprio && (
@@ -611,6 +655,15 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
               </p>
             )}
           </section>
+
+          {perfil?.urlVideoPerfil && (
+            <section className={`${cls.card} p-5`} aria-labelledby="video-perfil-titulo">
+              <h2 id="video-perfil-titulo" className="flex items-center gap-2 font-display text-[16px] font-bold text-ink-900">
+                <Film size={16} className="text-brand-600" aria-hidden="true" /> Vídeo de apresentação
+              </h2>
+              <GaleriaVideos videos={[perfil.urlVideoPerfil]} titulo={`Apresentação de ${usuario.nomeUsuario}`} className="mt-3" />
+            </section>
+          )}
 
           {proprio && !logadoAdmin && (
             <CartaoVerificacao
@@ -744,7 +797,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
           ) : (
             <div role="tabpanel" id="painel-projetos" aria-labelledby="aba-projetos" className="pt-5">
               {projetos.carregando ? (
-                <div className="grid gap-4 sm:grid-cols-2" aria-label="Carregando projetos">
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3" aria-label="Carregando projetos">
                   {[0, 1].map((i) => (
                     <div key={i} className={`${cls.card} overflow-hidden`}>
                       <div className={`${cls.skeleton} aspect-[16/9] w-full`} />
@@ -776,7 +829,7 @@ export default function PerfilView({ id, mostrarVoltar = false }: { id: number; 
                   />
                 </div>
               ) : (
-                <ul className="grid gap-4 sm:grid-cols-2">
+                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                   {projetos.dados.map((item) => (
                     <li key={item.projetoId}>
                       <Link
@@ -886,7 +939,7 @@ function Vazio({ proprio, texto }: { proprio: boolean; texto: string }) {
 
 export function PerfilSkeleton() {
   return (
-    <div className="mx-auto w-full max-w-[1080px] space-y-6" aria-busy="true" aria-label="Carregando perfil">
+    <div className="w-full space-y-6" aria-busy="true" aria-label="Carregando perfil">
       <div className={`${cls.card} overflow-hidden`}>
         <div className={`${cls.skeleton} h-[120px] w-full sm:h-[176px] lg:h-[200px]`} />
         <div className="px-5 pb-6 sm:px-8">

@@ -15,7 +15,10 @@ public record EnderecoRequestDTO(
 		@NotBlank(message = "O logradouro é obrigatório!") String logradouro,
 		@NotBlank(message = "O complemento é obrigatório!") String complemento,
 		@NotNull(message = "O número da casa é obrigatório!") Integer numeroCasa,
-		@NotNull(message = "O ID do usuário é obrigatório!") Long usuarioId
+		@NotNull(message = "O ID do usuário é obrigatório!") Long usuarioId,
+		@NotBlank(message = "A cidade é obrigatória!")
+		@Size(max = 120, message = "A cidade pode ter no máximo 120 caracteres")
+		String cidade
 		) {
 
 }

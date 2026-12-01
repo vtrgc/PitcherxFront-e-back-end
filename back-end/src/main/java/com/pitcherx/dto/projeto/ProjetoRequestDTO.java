@@ -1,13 +1,16 @@
 package com.pitcherx.dto.projeto;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.pitcherx.dto.termoVinculo.TermoVinculoRequestDTO;
 
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.FutureOrPresent;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 
 public record ProjetoRequestDTO(
@@ -27,7 +30,29 @@ public record ProjetoRequestDTO(
 		LocalDate dataFimProjeto,
 		
 		@NotNull(message = "O tipo de projeto é obrigatório!") Long tipoProjetoId,
-		String urlImagemProjeto
+		
+		@NotNull(message = "A meta financeira é obrigatória!") Double metaFinanceira,
+		
+		Double valorArrecadado,
+		
+		@NotNull(message = "O investimento mínimo é obrigatório!") Double investimentoMinimo,
+		
+		@NotNull(message = "A participação oferecida é obrigatória!") Integer participacaoOferecida,
+		
+		String usoRecursos,
+		
+		String urlImagemProjeto,
+		String urlVideoProjeto,
+		List<String> imagens,
+		List<String> videos,
+		
+		@NotNull(message = "A lista de riscos do projeto é obrigatória!") List<@NotNull Long> riscoProjetoIds,
+
+		/**
+		 * Termos de vínculo cadastrados junto com o projeto (opcional, só na criação). Na edição
+		 * o campo é ignorado: os termos são gerenciados em /termo-vinculo.
+		 */
+		List<@Valid @NotNull TermoVinculoRequestDTO> termosVinculo
 		) {
 
 }

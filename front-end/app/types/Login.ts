@@ -22,4 +22,8 @@ export interface LoginResponse {
   active?: boolean;
   token: string;
   roles: LoginRole[];
+  /** false enquanto o código de verificação enviado no cadastro não foi digitado. */
+  verificado?: boolean;
+  /** PESSOA_FISICA | EMPRESA (null nas contas anteriores à escolha). */
+  tipoCadastro?: string | null;
 }

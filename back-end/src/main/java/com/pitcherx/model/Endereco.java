@@ -30,8 +30,12 @@ public class Endereco {
 	@Column(name = "cep", nullable = false, length = 8)
 	private String cep;
 	
-	@Column(name = "uf", nullable = false, length = 2)
+	@Column(name = "uf", length = 2)
 	private String uf;
+	
+	/** Pública: o perfil mostra "Cidade, UF" (o resto do endereço só o dono e o admin veem). */
+	@Column(name = "cidade", length = 120)
+	private String cidade;
 	
 	@Column(name = "bairro", nullable = false)
 	private String bairro;

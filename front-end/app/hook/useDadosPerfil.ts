@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { mensagemErro } from "../lib/api";
 import { buscarPerfilDoUsuario } from "../services/perfilUsuario.service";
-import { listarEnderecos } from "../services/endereco.service";
+import { buscarEnderecoDoUsuario } from "../services/endereco.service";
 import { PerfilUsuario } from "../types/PerfilUsuario";
 import { Endereco } from "../types/Endereco";
 
@@ -36,18 +36,11 @@ export function useDadosPerfil(idUsuario: number | undefined | null) {
     setCarregando(true);
     setErro("");
     setErroEndereco("");
-    const [rPerfil, rEnderecos] = await Promise.allSettled([buscarPerfilDoUsuario(idUsuario), listarEnderecos()]);
+    const [rPerfil, rEndereco] = await Promise.allSettled([buscarPerfilDoUsuario(idUsuario), buscarEnderecoDoUsuario(idUsuario)]);
     if (rPerfil.status === "fulfilled") setPerfil(rPerfil.value);
     else setErro(mensagemErro(rPerfil.reason, "Não foi possível carregar as informações profissionais."));
-    if (rEnderecos.status === "fulfilled") {
-      // Se houver mais de um endereço para o usuário, usa o mais recente.
-      const doUsuario = (rEnderecos.value ?? [])
-        .filter((e) => e.usuarioId === idUsuario)
-        .sort((a, b) => b.idEndereco - a.idEndereco);
-      setEndereco(doUsuario[0] ?? null);
-    } else {
-      setErroEndereco(mensagemErro(rEnderecos.reason, "Não foi possível carregar a localização."));
-    }
+    if (rEndereco.status === "fulfilled") setEndereco(rEndereco.value);
+    else setErroEndereco(mensagemErro(rEndereco.reason, "Não foi possível carregar a localização."));
     setIdCarregado(idUsuario);
     setCarregando(false);
   }, [idUsuario]);

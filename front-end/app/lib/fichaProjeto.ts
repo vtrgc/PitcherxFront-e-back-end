@@ -1,22 +1,22 @@
 /**
- * Ficha financeira do projeto (meta, valor captado, risco, participação oferecida...).
+ * Ficha financeira do projeto (meta, valor captado, participação oferecida...).
  *
- * Campos REAIS do backend (`ProjetoRequestDTO`/`ProjetoResponseDTO`):
- *  - `metaFinanceira` (obrigatório), `valorArrecadado` e `riscoProjeto`.
- * O `projeto.service` copia esses campos para `ficha.meta`, `ficha.captado` e `ficha.risco`.
+ * Todos os campos são REAIS no backend (`ProjetoRequestDTO`/`ProjetoResponseDTO`):
+ *  - `metaFinanceira` (obrigatório), `valorArrecadado`,
+ *  - `investimentoMinimo` (obrigatório), `participacaoOferecida` (inteiro, obrigatório),
+ *  - `usoRecursos`.
+ * O `projeto.service` copia esses campos para `ficha`. Os riscos são uma lista do catálogo
+ * (`riscoProjetoIds` / `riscos`) e não fazem parte da ficha.
  *
- * Complemento sem coluna própria no backend (participação, investimento mínimo e uso dos
- * recursos) continua guardado no `descricaoProjeto` (coluna TEXT), num bloco no fim do texto.
- * Projetos antigos também podem ter meta/captado nesse bloco: eles só são usados quando os
- * campos reais vierem vazios.
+ * Projetos criados por versões antigas do front guardavam parte desses dados num bloco no
+ * fim do `descricaoProjeto`:
  *
  *     Descrição livre do projeto...
  *
- *     <!--pitcherx:ficha {"v":1,"meta":100000,"captado":65000,"participacao":15}-->
+ *     <!--pitcherx:ficha {"v":1,"participacao":15}-->
  *
- * Toda tela que mostra a descrição usa `textoDaDescricao`, então o bloco nunca aparece. Os
- * valores são SEMPRE os informados pelo criador: nada é estimado ou inventado; campos não
- * informados ficam ausentes e a interface diz "não informado".
+ * O bloco continua sendo lido (só vale quando o campo real vier vazio) e nunca é exibido —
+ * toda tela usa `textoDaDescricao`. Ao salvar, o bloco deixa de ser gravado.
  */
 
 import { parseValorMonetario } from "./validacao";
@@ -32,15 +32,8 @@ export interface FichaProjeto {
   investimentoMinimo?: number;
   /** Para que o dinheiro será usado (texto livre). */
   usoRecursos?: string;
-  /** Risco do projeto (`riscoProjeto`, VARCHAR(255) no backend). */
-  risco?: string;
 }
 
-/** `risco_projeto` é VARCHAR(255). */
-export const RISCO_MAX = 255;
-
-const PREFIXO = "<!--pitcherx:ficha ";
-const SUFIXO = "-->";
 const REGEX_BLOCO = /\s*<!--pitcherx:ficha (\{[\s\S]*?\})-->\s*$/;
 export const USO_RECURSOS_MAX = 600;
 /** DECIMAL(19,2) é o padrão de valores monetários do backend: usamos o mesmo teto. */
@@ -59,13 +52,11 @@ export function normalizarFicha(f: FichaProjeto | null | undefined): FichaProjet
   const participacao = numeroValido(f.participacao, 100);
   const minimo = numeroValido(f.investimentoMinimo);
   const uso = typeof f.usoRecursos === "string" ? f.usoRecursos.trim().slice(0, USO_RECURSOS_MAX) : "";
-  const risco = typeof f.risco === "string" ? f.risco.trim().slice(0, RISCO_MAX) : "";
   if (meta !== undefined && meta > 0) limpa.meta = meta;
   if (captado !== undefined) limpa.captado = captado;
   if (participacao !== undefined && participacao > 0) limpa.participacao = participacao;
   if (minimo !== undefined && minimo > 0) limpa.investimentoMinimo = minimo;
   if (uso) limpa.usoRecursos = uso;
-  if (risco) limpa.risco = risco;
   return Object.keys(limpa).length > 0 ? limpa : null;
 }
 
@@ -95,47 +86,51 @@ export function textoDaDescricao(descricao: string | null | undefined): string {
   return lerDescricaoProjeto(descricao).texto;
 }
 
-/**
- * Monta o `descricaoProjeto` para a API: texto + bloco com o complemento (participação,
- * investimento mínimo e uso dos recursos). Meta, captado e risco vão nos campos próprios
- * do DTO (`camposFinanceirosApi`) e não são repetidos no bloco.
- */
-export function montarDescricaoProjeto(texto: string, ficha: FichaProjeto | null | undefined): string {
-  const limpa = normalizarFicha(
-    ficha ? { participacao: ficha.participacao, investimentoMinimo: ficha.investimentoMinimo, usoRecursos: ficha.usoRecursos } : null
-  );
-  const corpo = texto.trim();
-  if (!limpa) return corpo;
-  // "-->" dentro do JSON fecharia o comentário antes da hora.
-  const json = JSON.stringify({ v: 1, ...limpa }).replace(/-->/g, "--\\u003e");
-  return `${corpo}\n\n${PREFIXO}${json}${SUFIXO}`;
+/** Monta o `descricaoProjeto` para a API (o texto; os números vão nos campos próprios). */
+export function montarDescricaoProjeto(texto: string, ficha?: FichaProjeto | null): string {
+  void ficha; // mantido na assinatura: os números agora vão nos campos próprios do DTO
+  return texto.trim();
 }
 
 /** Campos financeiros próprios do ProjetoRequestDTO. */
 export function camposFinanceirosApi(ficha: FichaProjeto | null | undefined): {
   metaFinanceira: number;
   valorArrecadado: number | null;
-  riscoProjeto: string | null;
+  investimentoMinimo: number;
+  participacaoOferecida: number;
+  usoRecursos: string | null;
 } {
   return {
     metaFinanceira: ficha?.meta ?? 0,
     valorArrecadado: ficha?.captado ?? null,
-    riscoProjeto: ficha?.risco?.trim() || null,
+    investimentoMinimo: ficha?.investimentoMinimo ?? 0,
+    participacaoOferecida: Math.round(ficha?.participacao ?? 0),
+    usoRecursos: ficha?.usoRecursos?.trim() || null,
   };
 }
 
 /**
- * Junta os campos reais da resposta (`metaFinanceira`, `valorArrecadado`, `riscoProjeto`)
- * com o complemento lido da descrição. Os campos reais têm prioridade; meta/captado do bloco
- * só valem para projetos criados antes desses campos existirem.
+ * Junta os campos reais da resposta com o bloco legado lido da descrição. Os campos reais
+ * têm prioridade; o bloco só vale para projetos criados antes desses campos existirem.
  */
 export function combinarFicha(
-  real: { metaFinanceira?: number | null; valorArrecadado?: number | null; riscoProjeto?: string | null },
+  real: {
+    metaFinanceira?: number | null;
+    valorArrecadado?: number | null;
+    investimentoMinimo?: number | null;
+    participacaoOferecida?: number | null;
+    usoRecursos?: string | null;
+  },
   legado: FichaProjeto | null
 ): FichaProjeto | null {
-  const meta = typeof real.metaFinanceira === "number" && real.metaFinanceira > 0 ? real.metaFinanceira : legado?.meta;
-  const captado = typeof real.valorArrecadado === "number" ? real.valorArrecadado : legado?.captado;
-  return normalizarFicha({ ...legado, meta, captado, risco: real.riscoProjeto ?? undefined });
+  const positivo = (v: number | null | undefined) => (typeof v === "number" && v > 0 ? v : undefined);
+  return normalizarFicha({
+    meta: positivo(real.metaFinanceira) ?? legado?.meta,
+    captado: typeof real.valorArrecadado === "number" ? real.valorArrecadado : legado?.captado,
+    investimentoMinimo: positivo(real.investimentoMinimo) ?? legado?.investimentoMinimo,
+    participacao: positivo(real.participacaoOferecida) ?? legado?.participacao,
+    usoRecursos: real.usoRecursos?.trim() || legado?.usoRecursos,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -175,10 +170,9 @@ export interface CamposFicha {
   participacao: string;
   investimentoMinimo: string;
   usoRecursos: string;
-  risco?: string;
 }
 
-export const FICHA_VAZIA: CamposFicha = { meta: "", captado: "", participacao: "", investimentoMinimo: "", usoRecursos: "", risco: "" };
+export const FICHA_VAZIA: CamposFicha = { meta: "", captado: "", participacao: "", investimentoMinimo: "", usoRecursos: "" };
 
 function paraTexto(v: number | undefined) {
   return v === undefined ? "" : v.toLocaleString("pt-BR", { minimumFractionDigits: 0, maximumFractionDigits: 2, useGrouping: false });
@@ -192,7 +186,6 @@ export function camposDaFicha(ficha: FichaProjeto | null | undefined): CamposFic
     participacao: paraTexto(ficha.participacao),
     investimentoMinimo: paraTexto(ficha.investimentoMinimo),
     usoRecursos: ficha.usoRecursos ?? "",
-    risco: ficha.risco ?? "",
   };
 }
 
@@ -228,15 +221,16 @@ export function validarCamposFicha(c: CamposFicha): { ficha: FichaProjeto | null
   const p = c.participacao.trim().replace("%", "").replace(",", ".");
   if (p) {
     const n = Number(p);
-    if (!Number.isFinite(n) || n <= 0 || n > 100) erros.participacao = "Informe um percentual entre 0 e 100.";
-    else participacao = Math.round(n * 100) / 100;
+    // participacaoOferecida é Integer no backend.
+    if (!Number.isFinite(n) || n <= 0 || n > 100) erros.participacao = "Informe um percentual entre 1 e 100.";
+    else if (!Number.isInteger(n)) erros.participacao = "Use um percentual inteiro (ex.: 15).";
+    else participacao = n;
   }
   if (c.usoRecursos.length > USO_RECURSOS_MAX) erros.usoRecursos = `Use no máximo ${USO_RECURSOS_MAX} caracteres.`;
-  if ((c.risco ?? "").trim().length > RISCO_MAX) erros.risco = `Use no máximo ${RISCO_MAX} caracteres.`;
 
   if (Object.keys(erros).length > 0) return { ficha: null, erros };
   return {
-    ficha: normalizarFicha({ meta, captado, participacao, investimentoMinimo: minimo, usoRecursos: c.usoRecursos, risco: c.risco }),
+    ficha: normalizarFicha({ meta, captado, participacao, investimentoMinimo: minimo, usoRecursos: c.usoRecursos }),
     erros,
   };
 }

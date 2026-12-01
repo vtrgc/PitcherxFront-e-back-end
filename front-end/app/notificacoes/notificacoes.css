@@ -1,0 +1,36 @@
+/* ==========================================================================
+   Notificações — prefixo nt-. Central de atividade do PitcherX: cartões por
+   assunto e marcador pulsante para as não lidas (o cabeçalho é o CabecalhoPagina).
+   ========================================================================== */
+
+@keyframes ntPulso {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+.nt-pulso {
+  animation: ntPulso 1.6s ease-in-out infinite;
+}
+
+@keyframes ntEntrada {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+.nt-cartao {
+  animation: ntEntrada 0.28s ease-out both;
+}
+
+/* Rolagem horizontal dos filtros no celular, sem barra aparente */
+.nt-faixa {
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.nt-faixa::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nt-pulso,
+  .nt-cartao {
+    animation: none;
+  }
+}

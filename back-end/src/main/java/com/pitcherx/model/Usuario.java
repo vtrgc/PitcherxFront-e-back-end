@@ -49,8 +49,17 @@ public class Usuario implements UserDetails {
     @Column(name = "url_imagem_usuario")
     private String urlImagemUsuario;
 
+    @Column(name = "url_video_usuario")
+    private String urlVideoUsuario;
+
+    @Column(name = "codigo_verificacao_usuario")
+    private String codigoVerificacao;
+
+    @Column(name = "verificado_usuario")
+    private Boolean verificado = false;
+
     @Column(name = "is_active_usuario", nullable = false)
-    private Boolean active = true;
+    private Boolean active = false;
     
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(
@@ -67,6 +76,48 @@ public class Usuario implements UserDetails {
     @Column(name = "data_atualizacao_usuario", nullable = false)
     @UpdateTimestamp
     private LocalDateTime dataAtualizacaoUsuario;
+
+    @Column(name = "url_comprovante_identidade", length = 500)
+    private String urlComprovanteIdentidade;
+
+    @Column(name = "status_analise_identidade", nullable = false, length = 30)
+    private String statusAnaliseIdentidade = "PENDENTE";
+
+    @Column(name = "tentativas_identidade", nullable = false)
+    private Integer tentativasIdentidade = 0;
+
+    /**
+     * Pessoa física ou empresa, escolhido no envio dos documentos de identidade. Nulo nas contas
+     * criadas antes dessa escolha existir.
+     */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "tipo_cadastro", length = 20)
+    private TipoCadastro tipoCadastro;
+
+    /**
+     * Códigos de verificação errados digitados desde o último envio. Ao chegar ao limite o código
+     * é invalidado e a pessoa precisa pedir outro (evita adivinhar os 6 dígitos por tentativa).
+     */
+    @Column(name = "tentativas_codigo_verificacao", nullable = false, columnDefinition = "integer default 0")
+    private Integer tentativasCodigoVerificacao = 0;
+
+    /**
+     * Última atividade registrada na plataforma ("visto por último" das mensagens). Gravado por
+     * {@code PresencaService} com atualização em lote, sem passar pelo @UpdateTimestamp.
+     */
+    @Column(name = "ultimo_acesso")
+    private java.time.Instant ultimoAcesso;
+
+    /**
+     * Quando o usuário aceitou os termos de postagem (definidos pelo ADM). Nulo = ainda não
+     * aceitou; sem aceite a primeira publicação é bloqueada enquanto houver termos cadastrados.
+     */
+    @Column(name = "data_aceite_termos_postagem")
+    private LocalDateTime dataAceiteTermosPostagem;
+
+    @ManyToOne
+    @JoinColumn(name = "nivel_conta_id")
+    private NivelConta nivelConta;
 
     @OneToMany(mappedBy = "usuario", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ProjetoUsuario> projetos = new ArrayList<>();
@@ -109,5 +160,9 @@ public class Usuario implements UserDetails {
     @Override
     public boolean isEnabled() {
         return this.active != null && this.active;
+    }
+
+    public boolean isVerificado() {
+        return this.verificado != null && this.verificado;
     }
 }

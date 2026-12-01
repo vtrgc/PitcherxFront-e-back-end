@@ -8,8 +8,12 @@ public record PerfilUsuarioResponseDTO(
 		String linkedin,
 		String identificador,
 		String urlBanner,
+		String urlVideoPerfil,
 		Especialidade especialidade,
-		UsuarioSimples usuario
+		UsuarioSimples usuario,
+		String biografia,
+		// Área escrita pela pessoa quando a especialidade é "Outros" (senão, null).
+		String areaAtuacaoOutra
 		) {
 
 }

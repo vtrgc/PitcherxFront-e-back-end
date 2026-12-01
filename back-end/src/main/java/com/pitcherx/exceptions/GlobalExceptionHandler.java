@@ -17,9 +17,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.util.DisconnectedClientHelper;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import com.pitcherx.security.JwtAuthenticationException;
+
 import java.time.LocalDateTime;
+import java.util.Map;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -153,8 +157,31 @@ public class GlobalExceptionHandler {
                 .body(buildErrorResponse(message, HttpStatus.BAD_REQUEST.value()));
     }
 
+    @ExceptionHandler(JwtAuthenticationException.class)
+    public ResponseEntity<Map<String, Object>> handleJwtAuthenticationException(JwtAuthenticationException ex, WebRequest request) {
+        logger.warn("Erro de autenticação JWT: {}", ex.getMessage(), ex);
+        return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                .body(buildErrorResponse(ex.getMessage(), HttpStatus.UNAUTHORIZED.value()));
+    }
+
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<Map<String, Object>> handleBusinessException(BusinessException ex, WebRequest request) {
+        logger.warn("Erro de regra de negócio: {} (code: {})", ex.getMessage(), ex.getErrorCode());
+        Map<String, Object> errorResponse = new HashMap<>();
+        errorResponse.put("message", ex.getMessage());
+        errorResponse.put("errorCode", ex.getErrorCode());
+        errorResponse.put("timestamp", LocalDateTime.now());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(errorResponse);
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> handleGenericException(Exception ex, WebRequest request) {
+        // O cliente fechou a conexão antes de receber a resposta (aba fechada, navegação
+        // interrompida). Não é erro do servidor e não há para quem responder.
+        if (DisconnectedClientHelper.isClientDisconnectedException(ex)) {
+            logger.debug("Cliente encerrou a conexão antes da resposta: {}", ex.getMessage());
+            return null;
+        }
         logger.error("Erro interno não tratado: {}", ex.getMessage(), ex);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                 .body(buildErrorResponse("Ocorreu um erro interno no servidor. Tente novamente mais tarde.",

@@ -84,6 +84,15 @@ export function excluirPostagem(id: number) {
 }
 
 /**
+ * Exclui a publicação; comentários e respostas saem junto (ON DELETE CASCADE nas tabelas das
+ * migrations). Antes, o front apagava cada comentário primeiro; como só o autor (ou o admin)
+ * pode apagar um comentário, uma publicação comentada por outra pessoa não podia ser excluída.
+ */
+export async function excluirPostagemComComentarios(id: number) {
+  await excluirPostagem(id);
+}
+
+/**
  * PUT /postagem/{id}/imagens (multipart, campo "arquivos", 1 a 10 imagens) — substitui a
  * galeria inteira. Somente o autor ou ADMIN.
  */
@@ -96,4 +105,16 @@ export function substituirImagensPostagem(id: number, arquivos: File[]) {
 /** DELETE /postagem/{id}/imagens — remove todas as imagens. */
 export function removerImagensPostagem(id: number) {
   return api<void>(`/postagem/${id}/imagens`, { method: "DELETE" });
+}
+
+/** PUT /postagem/{id}/videos (multipart, campo "arquivos") — substitui os vídeos da postagem. */
+export function substituirVideosPostagem(id: number, arquivos: File[]) {
+  const formData = new FormData();
+  arquivos.forEach((arquivo) => formData.append("arquivos", arquivo));
+  return api<Post>(`/postagem/${id}/videos`, { method: "PUT", body: formData, timeoutMs: 300000 });
+}
+
+/** DELETE /postagem/{id}/videos. */
+export function removerVideosPostagem(id: number) {
+  return api<void>(`/postagem/${id}/videos`, { method: "DELETE" });
 }

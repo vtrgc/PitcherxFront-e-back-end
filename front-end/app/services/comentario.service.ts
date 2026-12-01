@@ -29,3 +29,13 @@ export function excluirComentario(id: number) {
     method: "DELETE",
   });
 }
+
+/**
+ * Exclui um comentário. As respostas saem junto: as tabelas criadas pelas migrations têm
+ * ON DELETE CASCADE. Antes, o front apagava as respostas uma a uma; como só o autor (ou o
+ * admin) pode apagar uma resposta, um comentário com resposta de outra pessoa não podia ser
+ * excluído (403 no meio do caminho).
+ */
+export async function excluirComentarioComRespostas(idComentario: number) {
+  await excluirComentario(idComentario);
+}

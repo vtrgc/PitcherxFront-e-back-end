@@ -9,14 +9,21 @@
  *  - Erros seguem o formato do GlobalExceptionHandler: { message, errorCode, errors?, timestamp }.
  */
 
-export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080").replace(/\/+$/, "");
+/**
+ * Padrão: "/backend", repassado ao backend pelo próprio Next (rewrites em next.config.js, destino
+ * em BACKEND_URL). Defina NEXT_PUBLIC_API_URL só se o backend aceitar CORS da origem do front-end.
+ */
+import { gravarNaSessao, lerDaSessao, removerDaSessao } from "./sessaoAba";
+
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL || "/backend").replace(/\/+$/, "");
 
 /** Tempo máximo de espera de uma requisição antes de desistir (ms). */
 const TIMEOUT_PADRAO_MS = 20000;
 
 export interface ApiErrorPayload {
   message?: string;
-  errorCode?: number;
+  /** Número (status) nos erros genéricos; texto (ex.: "EMAIL_NAO_VERIFICADO") nas regras de negócio. */
+  errorCode?: number | string;
   errors?: Record<string, string>;
   timestamp?: string;
 }
@@ -98,35 +105,17 @@ export function mensagemErro(error: unknown, fallback?: string): string {
 const TOKEN_STORAGE_KEY = "pitcherx:token";
 export const EVENTO_SESSAO_EXPIRADA = "pitcherx:sessao-expirada";
 
-function lerStorage(chave: string): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(chave);
-  } catch {
-    return null;
-  }
-}
-
+/** O token é da ABA: cada aba pode estar logada em uma conta diferente (ver lib/sessaoAba.ts). */
 export function getToken(): string | null {
-  return lerStorage(TOKEN_STORAGE_KEY);
+  return lerDaSessao(TOKEN_STORAGE_KEY);
 }
 
 export function setToken(token: string) {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-  } catch {
-    /* armazenamento indisponível (modo privado etc.) */
-  }
+  gravarNaSessao(TOKEN_STORAGE_KEY, token);
 }
 
 export function clearToken() {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-  } catch {
-    /* ignora */
-  }
+  removerDaSessao(TOKEN_STORAGE_KEY);
 }
 
 interface JwtPayload {
@@ -176,17 +165,19 @@ export interface ApiOptions extends RequestInit {
   timeoutMs?: number;
   /** Não anexar o token (ex.: login, cadastro, recuperação de senha). */
   semAutenticacao?: boolean;
+  /** Devolver o corpo como Blob (arquivos protegidos, como documentos de identidade). */
+  comoBlob?: boolean;
 }
 
 export async function api<T>(endpoint: string, options: ApiOptions = {}): Promise<T> {
-  const { timeoutMs = TIMEOUT_PADRAO_MS, semAutenticacao = false, headers: headersExtras, signal, ...resto } = options;
+  const { timeoutMs = TIMEOUT_PADRAO_MS, semAutenticacao = false, comoBlob = false, headers: headersExtras, signal, ...resto } = options;
   const token = semAutenticacao ? null : getToken();
 
   // FormData (upload): o navegador define o Content-Type com o boundary do multipart.
   const isFormData = typeof FormData !== "undefined" && resto.body instanceof FormData;
 
   const headers: Record<string, string> = {
-    Accept: "application/json",
+    Accept: comoBlob ? "*/*" : "application/json",
     ...(isFormData || resto.body === undefined ? {} : { "Content-Type": "application/json" }),
     ...(headersExtras as Record<string, string> | undefined),
   };
@@ -237,6 +228,10 @@ export async function api<T>(endpoint: string, options: ApiOptions = {}): Promis
 
   if (response.status === 204) {
     return undefined as T;
+  }
+
+  if (comoBlob) {
+    return (await response.blob()) as unknown as T;
   }
 
   const texto = await response.text();

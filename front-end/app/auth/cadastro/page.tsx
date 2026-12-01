@@ -12,10 +12,16 @@ import AuthShell from "../../components/auth/AuthShell";
 import AuthField from "../../components/auth/AuthField";
 import AuthButton from "../../components/auth/AuthButton";
 import AuthAlert from "../../components/auth/AuthAlert";
+import FluxoCadastro from "../../components/auth/FluxoCadastro";
 
+/**
+ * Cadastro em etapas: 1. dados (aqui) → 2. código do e-mail → 3. tipo de cadastro e documentos →
+ * 4. aprovação da administração. As etapas 2 a 4 ficam em FluxoCadastro; quem fechar a página
+ * no meio retoma pela tela de login, que leva direto à etapa que falta.
+ */
 export default function Cadastro() {
   const router = useRouter();
-  const { login, usuario: usuarioLogado, isAuthenticated, isAdmin, isLoading } = useAuth();
+  const { usuario: usuarioLogado, isAuthenticated, isAdmin, isLoading } = useAuth();
 
   const [nome, setNome] = useState("");
   const [email, setEmail] = useState("");
@@ -25,17 +31,22 @@ export default function Cadastro() {
   const [loading, setLoading] = useState(false);
   const [erro, setErro] = useState("");
   const [erros, setErros] = useState<ErrosCadastro>({});
+  const [emailJaCadastrado, setEmailJaCadastrado] = useState(false);
+  // Conta criada: segue para as etapas de verificação (e-mail e senha só em memória).
+  const [contaCriada, setContaCriada] = useState<{ email: string; senha: string } | null>(null);
 
   useEffect(() => {
-    if (!isLoading && isAuthenticated && !loading) {
-      if (usuarioLogado && !usuarioLogado.isActive) router.replace("/auth/verificar-conta");
+    if (!isLoading && isAuthenticated && !loading && !contaCriada) {
+      if (usuarioLogado && (!usuarioLogado.isActive || usuarioLogado.verificado === false))
+        router.replace(usuarioLogado.verificado === false ? "/auth/verificar-conta?novo=1" : "/auth/verificar-conta");
       else router.replace(isAdmin ? "/admin" : "/feed");
     }
-  }, [isLoading, isAuthenticated, isAdmin, router, loading, usuarioLogado]);
+  }, [isLoading, isAuthenticated, isAdmin, router, loading, usuarioLogado, contaCriada]);
 
   async function handleCriarConta() {
     const validacao = validarCadastro({ nome, email, senha, confirmarSenha, telefone });
     setErros(validacao);
+    setEmailJaCadastrado(false);
     if (Object.keys(validacao).length > 0) {
       setErro("Revise os campos destacados.");
       return;
@@ -43,33 +54,41 @@ export default function Cadastro() {
 
     setErro("");
     setLoading(true);
+    const emailNormalizado = email.trim().toLowerCase();
 
     try {
       await cadastrarUsuario({
         nomeUsuario: nome.trim(),
-        emailUsuario: email.trim().toLowerCase(),
+        emailUsuario: emailNormalizado,
         senhaUsuario: senha,
         // A coluna telefone_usuario é VARCHAR(13): enviamos só os dígitos, pois
         // "(11) 99999-9999" (15 caracteres) estouraria o limite e o cadastro falharia (500).
         telefoneUsuario: somenteDigitos(telefone) || undefined,
       });
+      setContaCriada({ email: emailNormalizado, senha });
     } catch (error) {
-      setErro(
-        error instanceof ApiError || error instanceof NetworkError ? error.message : "Não foi possível criar a conta."
-      );
+      if (error instanceof ApiError && error.status === 400 && /j[aá] existe.*e-?mail/i.test(error.payload?.message ?? "")) {
+        setErros({ email: "Este e-mail já está cadastrado." });
+        setEmailJaCadastrado(true);
+        setErro("");
+      } else if (error instanceof ApiError && Object.keys(error.errosDeCampo).length > 0) {
+        const campos = error.errosDeCampo;
+        setErros({ nome: campos.nomeUsuario, email: campos.emailUsuario, senha: campos.senhaUsuario, telefone: campos.telefoneUsuario });
+        setErro("Revise os campos destacados.");
+      } else {
+        setErro(error instanceof ApiError || error instanceof NetworkError ? error.message : "Não foi possível criar a conta.");
+      }
+    } finally {
       setLoading(false);
-      return;
     }
+  }
 
-    try {
-      const novo = await login({ emailUsuario: email.trim().toLowerCase(), senhaUsuario: senha });
-      // O backend cria a conta inativa e envia um código por e-mail: primeiro a verificação,
-      // depois completar o perfil (LinkedIn, CPF/CNPJ, especialidade).
-      router.replace(novo.isActive ? "/auth/completar-cadastro" : "/auth/verificar-conta?novo=1");
-    } catch {
-      // A conta foi criada; só o login automático falhou.
-      router.replace("/auth/login?cadastro=1");
-    }
+  if (contaCriada) {
+    return (
+      <AuthShell>
+        <FluxoCadastro email={contaCriada.email} senha={contaCriada.senha} etapaInicial="email" />
+      </AuthShell>
+    );
   }
 
   return (
@@ -87,6 +106,19 @@ export default function Cadastro() {
           }}
         >
           {erro && <AuthAlert>{erro}</AuthAlert>}
+          {emailJaCadastrado && (
+            <AuthAlert>
+              Já existe uma conta com este e-mail. Se você começou o cadastro e não terminou,{" "}
+              <Link href="/auth/login" className="font-semibold underline">
+                entre com ela
+              </Link>{" "}
+              para continuar de onde parou, ou{" "}
+              <Link href="/auth/esqueci-senha" className="font-semibold underline">
+                recupere a senha
+              </Link>
+              .
+            </AuthAlert>
+          )}
 
           <AuthField
             label="Nome"
@@ -134,7 +166,7 @@ export default function Cadastro() {
             label="Senha"
             type="password"
             name="password"
-            placeholder="Mínimo de 6 caracteres"
+            placeholder="Mínimo de 6 caracteres, com letras e números"
             autoComplete="new-password"
             icon={<Lock size={18} />}
             value={senha}
@@ -158,6 +190,11 @@ export default function Cadastro() {
             Criar conta
           </AuthButton>
         </form>
+
+        <p className="mt-4 text-[12.5px] leading-5 text-ink-500">
+          Depois, confirme seu e-mail com o código que enviaremos e envie os documentos para a verificação de identidade (pessoa
+          física ou empresa).
+        </p>
 
         <p className="ax-switch">
           Já tem uma conta?{" "}
